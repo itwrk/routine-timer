@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://api.openai.com wss://api.openai.com https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f4f6f8">
+<title>ルーチンボイスタイマー</title>
+<link rel="stylesheet" href="{{APP_CSS}}">
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <h1><span class="app-mark" aria-hidden="true">✓</span> Routine</h1>
+    <div class="streak">
+      <span class="pill">🔥 <b id="hStreak">0</b>日</span>
+      <span class="pill">Lv.<b id="hLevel">1</b></span>
+    </div>
+  </div>
+
+  <div class="screen" id="scr-life">
+    <div class="card">
+      <div class="life-head"><h2>🌱 ライフプラン</h2><button class="btn btn-g btn-sm" data-action-click="showScreen-cee1bc28">ホームへ</button></div>
+      <p class="life-note">毎年のお金の出入りから、将来の資産を見通す。金額はすべて万円で入力します（例：月25万円 → 25）。</p>
+      <div id="lifeBasics" class="life-grid"></div>
+      <p class="life-note">開始年の1月〜12月を1年分として計算します。現在の資産は開始年の前年末時点の金額です。</p>
+    </div>
+    <div class="life-columns">
+      <div class="card"><h2>↗ 収入</h2><p class="life-note">給与・年金は手取りで入力。退職金など一度だけの収入は開始年と終了年を同じにします。</p><div id="lifeIncome"></div><button class="btn btn-c btn-sm" data-action-click="addLifeEntry-6ea4a608">＋ 収入を追加</button></div>
+      <div class="card"><h2>↘ 支出</h2><p class="life-note">生活費・家賃・保険など。家の購入など一度だけの支出も追加できます。</p><div id="lifeExpense"></div><button class="btn btn-p btn-sm" data-action-click="addLifeEntry-49d7624a">＋ 支出を追加</button></div>
+    </div>
+    <div class="card">
+      <h2>📈 収支と資産の見通し</h2>
+      <div id="lifeError" class="life-error" role="status"></div>
+      <div id="lifeResults"></div>
+      <p class="life-note">年末資産 ＝ 前年末資産 ＋ 年間収入 − 年間支出。変化率は各項目の開始年を基準に毎年複利で反映します。運用益・税金・借入利息の自動計算は含みません。資産がマイナスの年は資金不足額を表します。</p>
+      <p class="life-note">入力は自動保存されます。設定でクラウド同期がONの場合、このプランも同期されます。参考：エクセル・ライフプラン表 ver.1.79 の収支・資産推移。</p>
+      <div class="life-actions"><button class="btn btn-c btn-sm" data-action-click="exportLifeCsv-2b4579f1">年次表をCSV保存</button><button class="btn btn-g btn-sm" data-action-click="showScreen-cee1bc28">ホームへ</button></div>
+    </div>
+  </div>
+  <!-- HOME -->
+  <div class="screen active" id="scr-home">
+    <div class="home-column home-main">
+      <div class="card journey-card" id="journeyCard" hidden aria-live="polite"></div>
+      <section id="routineSection" aria-labelledby="routineSectionTitle">
+        <div class="section-heading"><div><h2 id="routineSectionTitle">今日のルーチン</h2></div><button class="btn btn-g btn-sm" id="homeLifeLogButton" type="button" data-action-click="showScreen-a9703359">⏱️ ライフログ</button></div>
+        <div id="routineList"></div>
+      </section>
+      <section class="card" id="aiCommentCard" aria-label="記録へのAIコメント">
+        <button class="btn btn-c btn-full" id="aiCommentGenerate" type="button" data-action-click="generateAiComment-2abceaf4">✦ 記録へのAIコメント</button>
+        <p class="muted" id="aiCommentStatus" role="status" aria-live="polite"></p>
+        <div id="aiCommentResult"></div>
+      </section>
+    </div>
+    <div class="home-column home-side">
+      <div class="card" id="habitCard">
+        <div class="habit-head"><h2>✅ 今日のチェックリスト</h2><span class="habit-score" id="habitScore">0 / 0</span></div>
+        <div class="habit-bar"><div id="habitBarFill" style="width:0%"></div></div>
+        <div id="habitList"></div>
+        <div id="todayTaskList"></div>
+        <div id="completedHabitList"></div>
+        <div class="habit-add">
+          <input type="text" id="todayTaskInput" maxlength="60" placeholder="今日だけやることを追加">
+          <button class="btn btn-c btn-sm" type="button" data-action-click="addTodayTask-8e216044">＋ 今日だけ</button>
+        </div>
+      </div>
+      <section class="card notion-card" id="notionWorkspaceCard">
+        <h2>📓 Notionのタスク</h2>
+        <div class="notion-workspace-tools"><input id="notionWorkspaceSearch" type="search" maxlength="120" placeholder="タスク名で検索" aria-label="Notionタスク名で検索"><button class="btn btn-c btn-sm" type="button" data-action-click="loadNotionWorkspace-21e5e123">読み込み</button><button class="btn btn-g btn-sm" type="button" data-action-click="openNotionBridgeSettings-46d68410">設定</button></div>
+        <div class="notion-workspace-tools"><select id="notionWorkspaceFilter" aria-label="Notionタスクのステータス絞り込み" data-action-change="loadNotionWorkspace-2426ceac"><option value="">全ステータス</option></select></div>
+        <p class="muted" id="notionWorkspaceStatus" role="status" aria-live="polite"></p>
+        <div id="notionWorkspaceTasks"></div>
+        <button class="btn btn-g btn-sm" id="notionWorkspaceMore" type="button" data-action-click="loadNotionWorkspace-3895266a" hidden>続きを読み込む</button>
+      </section>
+      <div class="card notion-card" id="notionTaskCard" hidden>
+        <div class="notion-head">
+          <h2>📓 春香ボール</h2>
+          <span class="notion-count" id="notionTaskCount" hidden></span>
+          <span class="notion-freshness" id="notionTaskFreshness"></span>
+          <button class="notion-refresh" id="notionTaskRefresh" type="button" aria-label="Notionタスクを更新" title="更新" data-action-click="loadNotionTasks-50d602e7">↻</button>
+        </div>
+        <div class="notion-task-list" id="notionTaskList" aria-live="polite"><div class="notion-state">Notionからタスクを読み込み中…</div></div>
+        <div class="notion-footer" id="notionTaskFooter" hidden></div>
+      </div>
+      <div class="sect card" id="calCard">
+        <h2>📅 今後の予定 <button class="btn btn-g btn-sm" style="float:right;padding:4px 10px;font-size:calc(11px * var(--text-scale))" data-action-click="loadCalEvents-4c011f28">🔄 更新</button></h2>
+        <div id="calList" class="muted">読み込み中…</div>
+      </div>
+    </div>
+    <div class="sect card" id="activityTimelineCard">
+      <div class="activity-head"><h2>🧭 活動と気持ちのタイムライン</h2><span class="activity-range">過去30件・新しい順</span></div>
+      <div id="activityTimeline" class="activity-timeline"></div>
+    </div>
+  </div>
+
+  <!-- LIFE LOG -->
+  <div class="screen" id="scr-lifelog">
+    <section class="card quick-timer-card" id="quickTimerCard" aria-label="ライフログの計測"></section>
+    <section class="card" aria-labelledby="lifeLogHistoryTitle">
+      <div class="quick-timer-head"><h2 id="lifeLogHistoryTitle">ライフログの記録</h2><span class="muted" id="lifeLogCount"></span></div>
+      <p class="muted">「編集」から、後で内容を入力・変更できます。</p>
+      <div id="lifeLogHistory"></div>
+    </section>
+  </div>
+
+  <!-- MEMORY -->
+  <div class="screen" id="scr-memory">
+    <div class="mem-shell" id="memShell" inert>
+      <div class="card mem-document">
+        <div class="mem-study-toolbar" role="toolbar" aria-label="暗記の操作">
+          <span class="mem-study-title" id="memStudyTitle">赤シート暗記ノート</span>
+          <button class="btn btn-g" type="button" data-action-click="memoryToggleMode-61d77ff2">✎ 編集する</button>
+          <button class="btn btn-g" type="button" data-action-click="memoryPlay-7f9e7ef6" aria-label="暗記音声を再生">🔊</button>
+          <button class="btn btn-g" type="button" data-action-click="memoryStop-00bdf455" aria-label="暗記音声を停止">■</button>
+          <button class="btn btn-g" id="memStudyLoop" type="button" data-action-click="memoryCycleLoop-ffeb53a3" aria-label="繰り返しを切り替え">🔁 OFF</button>
+          <button class="btn btn-g" id="memStudySpeed" type="button" data-action-click="memoryCycleSpeed-9c37569a">1.0×</button>
+          <button class="btn btn-g" id="memStudyGap" type="button" data-action-click="memoryToggleGapPanel-b40ae99d" aria-expanded="false" aria-controls="memStudyGapPanel">無音 0秒</button>
+          <button class="btn btn-g" id="memStudyEcho" type="button" data-action-click="memoryToggleEcho-65acb609" aria-pressed="false">エコー OFF</button>
+          <button class="btn btn-g" id="memStudyReverb" type="button" data-action-click="memoryToggleReverb-6f3bcf02" aria-pressed="false">リバーブ OFF</button>
+          <button class="btn btn-g" id="memStudyBgm" type="button" data-action-click="memoryToggleBgmPanel-6ef65f22" aria-expanded="false" aria-controls="memStudyBgmPanel">BGM OFF</button>
+          <button class="btn btn-g" type="button" data-action-click="memoryShowAudioSettings-58d0124e" aria-label="音声設定を開く">⚙</button>
+          <span id="memStudyAudioStatus" class="mem-help" role="status" aria-live="polite" style="flex-basis:100%;margin:0" hidden></span>
+        </div>
+        <div id="memStudyGapPanel" class="mem-gap-panel" hidden aria-label="1行後の無音時間"></div>
+        <div id="memStudyBgmPanel" class="mem-gap-panel mem-bgm-panel" hidden aria-label="暗記のBGM"></div>
+        <div class="mem-head"><h2>📚 暗記</h2><span id="memSaveState" class="mem-save-state" role="status"></span><button class="btn btn-p" type="button" data-action-click="memoryNew-bd98fe07">＋ 新規</button></div>
+        <div class="mem-library"><select id="memLibrary" aria-label="保存した暗記ノート" data-action-change="memoryOpen-961d2044"><option value="">読み込み中…</option></select><button class="btn btn-g" type="button" data-action-click="memorySave-015ab973">💾 保存</button></div>
+        <input class="mem-title" id="memTitle" aria-label="暗記ノートのタイトル" placeholder="タイトル（例：英単語・試験対策）" data-action-input="memoryChanged-9b588d87">
+        <div class="mem-tools" id="memTools">
+          <button class="btn btn-g mem-red-btn" type="button" data-action-pointerdown="memoryKeepSelection-bcd26e62" data-action-click="memoryMark-0d49e7a2">赤マーカー</button>
+          <button class="btn btn-g" type="button" data-action-pointerdown="memoryKeepSelection-bcd26e62" data-action-click="memoryMark-e5a9effe">色を消す</button>
+          <button class="btn btn-g" id="memAutoMark" type="button" data-action-click="memoryAutoMark-4dcfdd6c">🤖 自動暗記箇所マップ</button>
+          <button class="btn btn-g" id="memAutoMarkCancel" type="button" data-action-click="memoryCancelAutoMark-2b03448a" hidden>マップ作成を中止</button>
+          <button class="btn btn-g" id="memAutoMarkUndo" type="button" data-action-click="memoryUndoAutoMark-eb7f2684" hidden>自動マークを戻す</button>
+          <button class="btn btn-g" id="memSheetToggle" type="button" data-action-click="memoryToggleSheet-57801e68" aria-pressed="false">赤シートで暗記</button>
+          <button class="btn btn-g" id="memMode" type="button" data-action-click="memoryToggleMode-61d77ff2">暗記を始める</button>
+          <button class="btn btn-g" id="memBlocksToggle" type="button" data-action-click="memoryToggleBlocks-e97ab142" aria-pressed="false">並べ替え</button>
+          <button class="btn btn-g" type="button" data-action-pointerdown="memoryKeepSelection-bcd26e62" data-action-click="getElementById-a3201148">🖼 画像</button>
+          <input id="memImage" type="file" accept="image/*" hidden data-action-change="memoryInsertImage-b86ef1e6">
+        </div>
+        <p class="mem-help">普通の文章のように入力・改行できます。文字を選んで赤マーカー。行の移動は「並べ替え」から。暗記モードではマーカーをタップして○／✓。</p>
+        <p class="mem-help" id="memAutoMarkStatus" role="status" aria-live="polite">自動暗記箇所マップはSol APIで重要語句に赤マーカーを追加します。本文をOpenAIへ送信し、API料金が発生します。既存マーカーは残します。</p>
+        <div class="mem-stage" id="memStage" tabindex="0" role="region" aria-label="暗記する本文。上下にスクロールして答えを確認できます"><div class="mem-editor" id="memEditor" contenteditable="true" role="textbox" aria-label="暗記ノートの本文" aria-multiline="true" tabindex="0" data-placeholder="ここに文章を入力・貼り付けできます。Enterで改行。"></div><div class="mem-sheet" id="memSheet" aria-hidden="true" hidden></div></div>
+        <button class="btn mem-study-sheet-toggle" id="memStudySheetToggle" type="button" data-action-click="memoryToggleSheet-57801e68" aria-pressed="true">🔴 シートを外す</button>
+        <div class="mem-block-panel" id="memBlockPanel" hidden aria-label="行ごとの並べ替え"></div>
+        <div class="mem-tools">
+          <button class="btn btn-g" type="button" data-action-click="memoryCopy-734abb59">📋 コピー</button>
+          <button class="btn btn-g" type="button" data-action-click="memoryExport-073a8f87">書出 .txt</button>
+          <button class="btn btn-g" type="button" data-action-click="memoryExport-dc04d586">全件書出</button>
+          <button class="btn btn-g" type="button" data-action-click="getElementById-a09f2250">読込</button>
+          <input id="memImport" type="file" accept=".txt,.json,text/plain,application/json" hidden data-action-change="memoryImport-878fd9a4">
+          <button class="btn btn-g" type="button" data-action-click="twoTap-7de8735c">削除</button>
+        </div>
+        <details class="mem-notation" id="memNotationPanel"><summary>《》記法で入力・AIで編集</summary><p class="mem-help">赤《ことば》／確認済み《ことば✓》。画像もコピー・書出に含まれます。記号を文字として使う場合は \《 のように \ を付けます。</p><textarea id="memNotation" aria-label="マーカー記法のテキスト" placeholder="日本の首都は《東京》。\n《大切なこと》を改行して追加できます。"></textarea><div class="mem-tools"><button class="btn btn-p" type="button" data-action-click="twoTap-a08bcf46">反映</button><button class="btn btn-g" type="button" data-action-click="memoryFillNotation-a6df790f">本文を取り込む</button></div></details>
+        <p class="mem-help">ノートの件数制限なし（端末の空き容量まで）。この端末・ブラウザに自動保存します。端末移行は全件書出→読込。画像・音声も端末に保存されます。</p>
+      </div>
+      <div class="card mem-audio-options">
+        <h2>🔊 読み上げる音声</h2>
+        <div class="mem-setting-grid" style="margin-top:10px">
+          <label class="mem-wide">読み上げ方法<select id="memEngine" data-action-change="memorySettingsChanged-340bdc5c"><option value="ai">OpenAIの保存音声（未生成なら端末TTS）</option><option value="device">端末TTS（無料・この端末の声）</option></select></label>
+          <label class="mem-wide">AI音声のモデル・バージョン<select id="memModel" data-action-change="memorySettingsChanged-340bdc5c"><option value="">読み込み中…</option></select></label>
+          <label class="mem-wide">OpenAIの声（声質の目安）<select id="memVoice" data-action-change="memorySettingsChanged-340bdc5c"><option value="">読み込み中…</option></select></label>
+          <label>端末TTS（無料）の声<select id="memTtsVoice" data-action-change="memorySettingsChanged-340bdc5c"><option value="">自動（日本語）</option></select></label>
+        </div>
+        <p id="memModelInfo" class="mem-help" role="status" aria-live="polite"></p><p id="memVoiceInfo" class="mem-help"></p>
+        <div class="mem-tools"><button class="btn btn-p" id="memGenerate" type="button" data-action-click="memoryGenerate-a5745e5d">音声生成・Drive保存</button><button class="btn btn-g" type="button" data-action-click="memoryCancelGeneration-155556b9">生成中止</button></div>
+        <div class="mem-tools"><button class="btn btn-g" id="memDriveSave" type="button" data-action-click="memorySaveAudioToDrive-9b123d6d">☁️ 保存済み音声をDriveへ</button><a href="https://drive.google.com/drive/folders/1YK8MHPtLHzZ-s3e7DquGTsSesCSvPX9U" target="_blank" rel="noopener">暗記音声フォルダ</a><a id="memDriveLink" target="_blank" rel="noopener" hidden>保存した音声を開く</a></div>
+        <p id="memDriveStatus" class="mem-help" role="status" aria-live="polite">生成した音声は共有ドライブの「97_春香／ルーチンタイマー／暗記音声」にWAVで保存します。通信に失敗しても端末に残り、上のボタンから再試行できます。</p>
+      </div>
+      <div class="card mem-player">
+        <div class="mem-player-buttons"><button class="btn btn-p" type="button" id="memPlay" data-action-click="memoryPlay-7f9e7ef6">▶ 再生</button><button class="btn btn-g" type="button" data-action-click="memoryStop-00bdf455">⏹ 停止</button><button class="btn btn-g" type="button" id="memLoop" data-action-click="memoryCycleLoop-ffeb53a3">ループ OFF</button><button class="btn btn-g" type="button" id="memSpeed" data-action-click="memoryCycleSpeed-9c37569a">1.0×</button><button class="btn btn-g" type="button" id="memGapButton" data-action-click="memoryToggleGapPanel-b40ae99d" aria-expanded="false" aria-controls="memGapPanel">無音 0秒</button><button class="btn btn-g" type="button" id="memEcho" data-action-click="memoryToggleEcho-65acb609" aria-pressed="false">エコー OFF</button><button class="btn btn-g" id="memReverb" type="button" data-action-click="memoryToggleReverb-6f3bcf02" aria-pressed="false">リバーブ OFF</button><button class="btn btn-g" type="button" id="memBgmButton" data-action-click="memoryToggleBgmPanel-6ef65f22" aria-expanded="false" aria-controls="memBgmPanel">BGM OFF</button></div>
+        <div id="memGapPanel" class="mem-gap-panel" hidden aria-label="1行後の無音時間"></div>
+        <div id="memBgmPanel" class="mem-gap-panel mem-bgm-panel" hidden aria-label="暗記のBGM"></div>
+        <audio id="memAudio" controls preload="auto" playsinline hidden aria-label="保存した暗記音声"></audio>
+        <div id="memStatus" class="mem-status" role="status" aria-live="polite">未生成なら端末TTSで再生。画面オフで聞く場合は音声を生成してからSafariで再生してください。</div>
+        <section class="mem-settings" id="memSettings" aria-labelledby="memSettingsTitle"><h3 id="memSettingsTitle">音声・速度・行間・エフェクト</h3><div class="mem-setting-grid">
+          <label>速度モード<select id="memSpeedMode" data-action-change="memorySettingsChanged-340bdc5c"><option value="cycle">ボタンで切替</option><option value="fixed">固定（🔒）</option></select></label>
+          <label>固定速度（0.3〜3×）<input id="memFixedRate" type="number" min="0.3" max="3" step="0.1" value="1" data-action-change="memorySettingsChanged-340bdc5c"></label>
+          <label>行間（秒・0なら間を空けず再生）<input id="memGap" type="number" min="0" max="60" step="0.1" value="0" data-action-change="memorySettingsChanged-340bdc5c"></label>
+          <label class="mem-wide">エコーの強さ <output id="memEchoAmountLabel" for="memEchoAmount">30%</output><input id="memEchoAmount" type="range" min="0.1" max="0.6" step="0.05" value="0.3" data-action-input="getElementById-28444539" data-action-change="memoryEchoAmountChanged-d0c20a39"><span class="mem-help">「エコー」ボタンでON／OFF。保存音声に端末内でかけるので、再生成・追加のAPI料金は不要です。端末TTSにはかかりません。音声書出にはエコーも含み、Driveには原音を保存します。</span></label>
+          <label class="mem-wide">リバーブの強さ <output id="memReverbAmountLabel" for="memReverbAmount">30%</output><input id="memReverbAmount" type="range" min="0.1" max="0.6" step="0.05" value="0.3" data-action-input="getElementById-dd404a76" data-action-change="memoryReverbAmountChanged-75afd292"><span class="mem-help">「リバーブ」で柔らかな部屋の余韻を追加。エコーと別々にON／OFFできます。保存音声専用で、再生成・追加のAPI料金は不要です。音声書出には効果を含み、Driveには原音を保存します。</span></label>
+          <label class="mem-wide" id="memToneField" hidden>OpenAIの話し方・トーン（自由文）<textarea id="memTone" rows="3" maxlength="1000" data-action-input="memoryToneChanged-55473e2d" placeholder="例：明るく親しみやすく。落ち着いた先生のように、語尾まで明瞭に。重要な単語は少し強調する。"></textarea><span class="mem-help">感情・抑揚・話す速さなどを指定できます。本文の言葉は変えず、読み方に反映します。空欄は標準の読み方です。</span></label>
+          <label class="mem-wide">OpenAI共通キー（AI文章生成と同じ／この端末だけ）<input id="memApiKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="OpenAI APIキーを入力" data-action-change="memorySaveKey-a4d6d273"></label>
+        </div><p class="mem-help">モデル・声・トーンを選んで「音声生成・Drive保存」を押すと、その設定の音声を作成します。同じ設定の保存音声は再利用します。モデルにより生成料金は異なります。端末TTSはこの端末の声を選べますが、自由文のトーン指定には対応しません。</p><div class="mem-tools"><button class="btn btn-g" type="button" id="memDownloadAudio" data-action-click="memoryDownloadAudio-5e0a6c55" disabled>音声を書出</button><button class="btn btn-g" type="button" data-action-click="memoryPlay-b427af0b">端末TTS</button></div><p class="mem-help">AI生成音声です。生成時のみAPIを使用し、保存音声の再生は追加消費なし。音声は1行ずつ保存します。行の並べ替え・マーカー・確認状態が変わっても、本文・声・モデル・対応するトーンが同じ行は再利用します。変更した行だけ生成し、速度・行間変更にも再生成は不要です。キーは同期・書出に含みません。旧TTS APIは2027年1月6日終了予定です。音声の書出はWAVです。</p><p class="mem-help">画面オフ中は保存音声を連続再生し、ロック画面の操作にも対応します。iOSやアプリ内ブラウザにより停止する場合はSafariで開くか、音声を書き出して再生してください。端末TTSは画面オフ中の継続を保証できません。</p></section>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIMPLE NOTES -->
+  <div class="screen" id="scr-notes">
+    <div class="simple-notes-shell">
+      <div class="card simple-notes-head">
+        <h2>🗒️ メモ</h2>
+        <span class="simple-notes-count" id="simpleNotesCount"></span>
+        <button class="btn btn-p btn-sm" id="simpleNoteNewButton" type="button" data-action-click="newSimpleNote-ff402e65">＋ 新規メモ</button>
+      </div>
+      <div id="simpleNotesContent"></div>
+    </div>
+  </div>
+
+  <!-- ACTIVITY PAGE -->
+  <div class="screen" id="scr-activity-page">
+    <div class="card activity-page-card" id="activityPageCard" aria-live="polite"></div>
+  </div>
+
+  <!-- MEAL -->
+  <div class="screen" id="scr-meal">
+    <div class="card food-chat-entry">
+      <div class="food-chat-entry-head">
+        <div class="food-chat-entry-icon" aria-hidden="true">💬</div>
+        <div class="food-chat-entry-copy"><strong>摂食についての対話</strong><span>LOC・空腹への怖さ・幼少期の食事体験を整理した全記録</span></div>
+        <button class="btn btn-g" type="button" data-action-click="openFoodChat-cfaacaa7">全文を読む</button>
+      </div>
+    </div>
+    <div class="card meal-card" id="mealCard"></div>
+    <div class="card boredom-card" id="mealBoredomCard" aria-live="polite"></div>
+    <div class="card meal-safety-card" id="mealSafetyCard"></div>
+    <div class="card meal-food-card" id="mealFoodCard"></div>
+    <div class="card meal-plan-card" id="mealPlanCard"></div>
+    <div class="card meal-mood-card" id="mealMoodCard">
+      <div class="mood-quick-head"><span class="mood-quick-title">🌡️ 今の気分</span><span class="mood-last" id="mealMoodLast"></span><button class="text-link" type="button" data-action-click="openManage-25e45c59">編集 →</button></div>
+      <div class="mood-buttons" id="mealMoodButtons"></div>
+      <div class="mood-intensity-picker" id="mealMoodIntensityPicker" hidden></div>
+      <div class="mood-activity-picker" id="mealMoodActivityPicker" hidden></div>
+    </div>
+    <div class="card loc-card" id="locCard"></div>
+    <div class="card" id="recallCard"></div>
+    <div class="card">
+      <h2>📗 最近の食事</h2>
+      <div id="mealHistory"></div>
+    </div>
+  </div>
+
+  <!-- EATING-SUPPORT CONVERSATION -->
+  <div class="screen" id="scr-food-chat">
+    <div class="card food-chat-page" id="foodChatTranscript">
+      <div class="food-chat-page-head">
+        <button class="btn btn-g" type="button" data-action-click="closeFoodChat-2105ceb4">← 食事へ</button>
+        <div class="food-chat-page-title"><h2>💬 摂食についての対話</h2><p>2026年8月8日〜9日・摂食について話した全3往復</p></div>
+        <button class="btn btn-c" type="button" data-action-click="copyFoodChat-94a8cc02">全文コピー</button>
+      </div>
+      <div class="food-chat-note">これは診断ではなく、自分の食行動を理解するための対話記録です。このページは公開サイト上に掲載されています。</div>
+
+      <details class="food-chat-exchange">
+        <summary><span class="food-chat-summary-num">1</span>LOC以外の学術用語を整理</summary>
+        <article class="food-chat-message user">
+          <div class="food-chat-speaker">あなた</div>
+          <div class="food-chat-bubble">ダイエットというか摂食について、私に当てはまるような学術用語色々教えてLOC以外にも</div>
+        </article>
+        <article class="food-chat-message assistant">
+          <div class="food-chat-speaker">Codex</div>
+          <div class="food-chat-bubble">
+            <p>LOC（Loss of Control eating＝食べ始めると止めにくい／量を自分で決められない感覚）が中心なら、次の用語が近い可能性があります。ただし、ここでは診断ではなく「食行動を解像度高く説明するための語彙」として見てください。</p>
+
+            <h3>特にLOCと近い用語</h3>
+            <ul>
+              <li><strong>Subjective binge-eating episode：主観的過食エピソード（SBE）</strong><br>本人には「食べすぎた・止められなかった」という感覚があるものの、客観的には必ずしも異常に大量ではない状態。<br>「量は普通か少し多い程度なのに、制御不能感が強い」なら、単なる過食よりこれが近いです。</li>
+              <li><strong>Objective binge-eating episode：客観的過食エピソード（OBE）</strong><br>明らかに大量の食物を、限られた時間に、LOCを伴って食べること。反復性や苦痛などの条件を満たすと、過食性障害などの評価対象になります。<a href="https://www.nimh.nih.gov/health/publications/what-are-common-types-of-eating-disorders" target="_blank" rel="noopener noreferrer">NIMHの説明</a></li>
+              <li><strong>Compulsive grazing：強迫的グレージング／だらだら食い</strong><br>一度に大量ではなく、少量を何度も、予定外に食べ続け、「もう取らない」ができない状態。<br>まとまったドカ食いではなく、台所を通るたびにつまむ、何度も冷蔵庫に戻るタイプならかなり有力です。LOCのない、注意散漫なだけの <strong>non-compulsive grazing</strong> とは区別されます。<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12638020/" target="_blank" rel="noopener noreferrer">概念整理のレビュー</a></li>
+              <li><strong>Disinhibited eating：脱抑制的摂食</strong><br>普段の食事制限が、ストレス、空腹、誘惑、予定外の一口などをきっかけに崩れる傾向。LOCそのものより、「抑えていたものが解除される」というメカニズムに焦点を当てた言葉です。</li>
+            </ul>
+
+            <h3>食べる引き金を説明する用語</h3>
+            <ul>
+              <li><strong>Emotional eating：情動的摂食</strong><br>空腹ではなく、不安、怒り、寂しさ、退屈、疲労などへの対処として食べること。<br>「感情→食べたい」だけでなく、食べることで感情や思考を一時的に消す場合は <strong>emotion-regulation eating</strong>、<strong>experiential avoidance（体験の回避）</strong>とも説明できます。</li>
+              <li><strong>Stress-induced eating：ストレス誘発性摂食</strong><br>情動的摂食のうち、特にストレス反応と結びついたもの。LOC、情動的摂食、ストレス摂食は互いに重なりやすいとされています。<a href="https://pubmed.ncbi.nlm.nih.gov/35801968/" target="_blank" rel="noopener noreferrer">LOCの系統的レビュー</a></li>
+              <li><strong>External eating：外発的摂食</strong><br>空腹感よりも、食物が見える、匂う、広告を見る、誰かが食べている、といった外部刺激で食べ始める傾向。</li>
+              <li><strong>Cue reactivity：食物手がかり反応性</strong><br>特定の食品、店、時間帯、場所などの「合図」によって、自動的に欲求や身体反応が起こること。</li>
+              <li><strong>Hedonic hunger：快楽的空腹</strong><br>身体はエネルギー不足ではないのに、「おいしいものを味わいたい」という報酬目的で食べたくなる状態。</li>
+              <li><strong>Reward-driven eating：報酬駆動型摂食</strong><br>食物への強い関心、満腹後も続く欲求、食物による気分調整などをまとめた概念。LOCより広い言葉です。</li>
+            </ul>
+
+            <h3>制限と反動を説明する用語</h3>
+            <ul>
+              <li><strong>Dietary restraint／cognitive restraint：食事抑制・認知的抑制</strong><br>空腹・満腹よりも、「何kcalまで」「これは禁止」といった認知的ルールで食事を抑えること。</li>
+              <li><strong>Rigid restraint：硬直的抑制</strong><br>「完全に守るか、全部失敗か」という厳格な制限。対して、調整可能な制限は <strong>flexible restraint（柔軟な抑制）</strong> と呼ばれます。</li>
+              <li><strong>Dichotomous thinking：二分法的思考</strong><br>食事を「成功／失敗」「善い食品／悪い食品」に分ける考え方。</li>
+              <li><strong>What-the-hell effect／abstinence violation effect</strong><br>禁止食品を一口食べただけで「もう台無しだから全部食べよう」となる現象。正式な摂食障害名ではありませんが、制限からLOCへ移る過程を説明しやすい心理学用語です。</li>
+              <li><strong>Restriction–binge cycle：制限―過食サイクル</strong><br>強い制限→生理的・心理的な食欲増大→LOCや過食→罪悪感→さらに制限、という循環。</li>
+              <li><strong>Dietary deprivation：食事剥奪</strong><br>実際のエネルギー不足。意志の弱さではなく、身体が不足を補おうとして食物への注意や欲求を強めている状態です。</li>
+            </ul>
+
+            <h3>身体感覚との関係</h3>
+            <ul>
+              <li><strong>Interoceptive awareness：内受容感覚への気づき</strong><br>空腹、満腹、緊張、疲労など、身体内部の信号を認識する能力。</li>
+              <li><strong>Interoceptive confusion／poor interoceptive awareness</strong><br>空腹と不安、満腹と胃の張り、疲労と甘いものへの欲求などを区別しづらい状態。</li>
+              <li><strong>Satiety responsiveness：満腹反応性</strong><br>満腹の信号を感じ、それに応じて食事を終える傾向。</li>
+              <li><strong>Eating automaticity：摂食の自動性</strong><br>意識的に決める前に、状況や習慣によって手が伸びること。「欲求に負けた」というより、行動系列が自動化している状態です。</li>
+            </ul>
+
+            <h3>時間帯やパターンに関する用語</h3>
+            <ul>
+              <li><strong>Night eating：夜間摂食</strong><br>夕食後に摂取が偏る、または夜中に目覚めて食べるパターン。単に夜食を取ることとは違い、頻度、睡眠との関係、苦痛などで評価されます。</li>
+              <li><strong>Chaotic eating／unstructured eating：混沌とした・非構造的な摂食</strong><br>食事時間や量が定まらず、抜く・つまむ・大量に食べることが入り混じる状態。</li>
+              <li><strong>Picking or nibbling</strong><br>少量を繰り返しつまむ行動。現在はグレージングの関連語として扱われることが多いです。</li>
+            </ul>
+
+            <p>あなたのLOCが「一回に大量」よりも、<strong>制限や先延ばし→食物への意識が強くなる→少量を何度も取る／始めると区切れない</strong>という形なら、中心概念はおそらく、</p>
+            <blockquote>認知的・硬直的抑制 → 脱抑制 → 主観的過食または強迫的グレージング＋LOC</blockquote>
+            <p>という組み合わせです。LOCは単独の診断名ではなく、過食、グレージング、夜間摂食、情動的摂食などを横断して現れる特徴だと考えられています。</p>
+            <p>なお、<strong>food addiction（食物依存）</strong>は魅力的に聞こえる説明ですが、現時点では独立した正式な摂食障害診断ではなく、LOCや報酬反応、習慣化を依存モデルで測る研究概念です。最初から「依存症だ」と決めるより、上の細かな用語に分けたほうが実態を捉えやすいです。</p>
+          </div>
+        </article>
+      </details>
+
+      <details class="food-chat-exchange">
+        <summary><span class="food-chat-summary-num">2</span>空腹への怖さとLOCの循環を分析</summary>
+        <article class="food-chat-message user">
+          <div class="food-chat-speaker">あなた</div>
+          <div class="food-chat-bubble">Chaotic eating／unstructured eating：混沌とした・非構造的な摂食
+食事時間や量が定まらず、抜く・つまむ・大量に食べることが入り混じる状態。
+これもある。
+
+私は、空腹だとかわいそうだ自分がかわいそうだ怖いもう食べられない怖いと思うことがある。
+
+認知的・硬直的抑制 → 脱抑制 → 主観的過食または強迫的グレージング＋LOC
+
+とか、私の分析をどんどん行なって。そして、その対策も。</div>
+        </article>
+        <article class="food-chat-message assistant">
+          <div class="food-chat-speaker">Codex</div>
+          <div class="food-chat-bubble">
+            <p>今の情報からは、先ほどのモデルを少し修正したほうがよさそうです。中心にあるのは単純な「意志の弱さ」や「食欲の強さ」ではなく、<strong>空腹と“次に食べられる保証のなさ”に対する警報反応</strong>だと思います。</p>
+
+            <h3>暫定的な分析</h3>
+            <p>あなたの中では、次の循環が起きている可能性があります。</p>
+            <blockquote>食事が不規則・抜ける<br>→ 空腹感や「次はいつ食べられる？」という不確実さ<br>→ 「自分がかわいそう」「この先もう食べられない」という予測<br>→ 恐怖・焦り・緊急性<br>→ 今のうちに食べる／何度もつまむ／区切れなくなる<br>→ 一時的に安心する<br>→ 「食べれば恐怖が消える」と脳が学習する<br>→ 次の空腹時には、さらに早く強い警報が鳴る<br>→ 食事の境界が曖昧になり、chaotic eatingやLOCが続く</blockquote>
+            <p>ここには、いくつかの学術概念が重なっています。</p>
+            <table>
+              <thead><tr><th>あなたの体験</th><th>近い概念</th><th>現時点の確度</th></tr></thead>
+              <tbody>
+                <tr><td>空腹になると怖い</td><td><strong>Interoceptive threat appraisal</strong>：身体感覚の脅威評価</td><td>高い</td></tr>
+                <tr><td>「もう食べられない」と感じる</td><td><strong>Catastrophizing</strong>：破局的予測</td><td>高い</td></tr>
+                <tr><td>先の欠乏を予想して今食べる</td><td><strong>Anticipatory／pre-emptive eating</strong>：予期的摂食</td><td>高い</td></tr>
+                <tr><td>食べると恐怖が下がる</td><td><strong>Negative reinforcement</strong>：負の強化</td><td>高い</td></tr>
+                <tr><td>食事が抜けたり、つまんだりする</td><td><strong>Chaotic／unstructured eating</strong></td><td>確認済み</td></tr>
+                <tr><td>少量を何度も止めにくく食べる</td><td><strong>Compulsive grazing＋LOC</strong></td><td>可能性あり</td></tr>
+                <tr><td>「後で制限するから今のうちに」</td><td><strong>Last supper effect</strong></td><td>条件つきで可能性あり</td></tr>
+                <tr><td>厳しい制限の反動で崩れる</td><td><strong>Restraint–disinhibition cycle</strong></td><td>まだ要確認</td></tr>
+              </tbody>
+            </table>
+            <p>「ラスト・サパー効果」は、これからダイエットや禁止が始まると予想したとき、「今のうちに食べておこう」と摂取が増える現象です。あなたの「もう食べられない怖い」が、自分で設けた禁止や翌日の制限と結びついているなら、かなり近いです。<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6083055/" target="_blank" rel="noopener noreferrer">関連研究</a></p>
+            <p>一方、本当に仕事・お金・家庭事情などで食事機会が保証されていないなら、これは単なる認知の歪みではなく、<strong>food insecurity／食物アクセスの不安定さ</strong>の問題です。現実の食物不安は過食やLOCと関連します。<a href="https://pubmed.ncbi.nlm.nih.gov/37040535/" target="_blank" rel="noopener noreferrer">系統的レビュー</a></p>
+
+            <h3>「自分がかわいそう」の意味</h3>
+            <p>この思考自体は敵ではありません。むしろ、</p>
+            <blockquote>空腹の自分を放置してはいけない。自分を守りたい。</blockquote>
+            <p>という、いたわりの信号だと思います。</p>
+            <p>ただ、現在は「自分を守る＝今すぐ食べられるだけ食べる」という一種類の救助方法に集中している可能性があります。目標は自分を厳しく扱うことではなく、</p>
+            <blockquote>かわいそうにしないために、今後も規則的に、十分に、確実に食べさせる</blockquote>
+            <p>という長期的なケアへ変えることです。</p>
+
+            <h3>最初に行う対策</h3>
+            <h4>1. まず減量より「食べられる保証」を作る</h4>
+            <p>当面の最優先課題は、摂取量を減らすことではなく食事の予測可能性を上げることです。</p>
+            <p>例えば2週間、</p>
+            <ul>
+              <li>3回の食事と2～3回の間食を、おおよその時刻で予定する</li>
+              <li>起きている間に極端に長い空白を作らない。目安として3～4時間程度</li>
+              <li>空腹が早く来たら、時刻まで我慢するのではなく、早めるか量を見直す</li>
+              <li>食事を逃しそうな日は、携帯できる「救援用の間食」を持つ</li>
+              <li>予定を外しても失敗扱いせず、次の食事から通常運転に戻す</li>
+            </ul>
+            <p>これは新しい厳格なルールではなく、「次も食べられる」という安全を教える足場です。摂食障害向けCBTでも、chaotic eatingや過食に対して規則的な食事・間食が初期の土台になります。<a href="https://www.nice.org.uk/guidance/NG69/chapter/recommendations" target="_blank" rel="noopener noreferrer">NICEガイドライン</a>、<a href="https://psychiatryonline.org/doi/full/10.1176/appi.ajp.23180001" target="_blank" rel="noopener noreferrer">APAガイドライン</a></p>
+
+            <h4>2. つまみ食いを「正式な間食」に格上げする</h4>
+            <p>つまんでいることに気づいたら、禁止したり取り上げたりせず、</p>
+            <ol>
+              <li>食べたいものを皿や容器に出す</li>
+              <li>座る</li>
+              <li>「これは15時の間食」と名付ける</li>
+              <li>食べ終わったら、次に食べる時刻を決める</li>
+            </ol>
+            <p>とします。</p>
+            <p>目的は少なくすることではなく、<strong>始まりと終わりが分からないグレージングを、安心できる一回の摂食機会に戻すこと</strong>です。</p>
+
+            <h4>3. 空腹と恐怖を分けて記述する</h4>
+            <p>空腹時に、次のように二層に分けます。</p>
+            <ul>
+              <li>身体：「胃が空っぽ、力が出ない」</li>
+              <li>予測：「このあと食べられない気がする」</li>
+              <li>感情：「怖さ8/10、かわいそう7/10」</li>
+            </ul>
+            <p>空腹なら普通に食べて構いません。空腹を証明しないと食べてはいけない、という課題ではありません。「恐怖が混ざっている」と認識するだけで十分です。空腹・満腹に特化した内受容感覚の処理は、LOCや認知的抑制とも関連します。<a href="https://pubmed.ncbi.nlm.nih.gov/35033582/" target="_blank" rel="noopener noreferrer">研究</a></p>
+            <p>そのときの言葉は、例えばこれです。</p>
+            <blockquote>空腹は食事が必要という信号で、食べ物が永久になくなる警報ではない。今日は次に○時に○○を食べられる。私は今も、次の私も放置しない。</blockquote>
+
+            <h4>4. 食後の「償い」をしない</h4>
+            <p>LOCや予定外の摂食があっても、</p>
+            <ul>
+              <li>次の食事を抜く</li>
+              <li>翌日極端に減らす</li>
+              <li>過剰な運動で帳消しにする</li>
+              <li>禁止食品を増やす</li>
+            </ul>
+            <p>ことは循環を再始動させやすいです。次の予定された食事・間食へそのまま戻します。強い食事制限は、食物への没頭や反動的な摂食を強めることがあります。<a href="https://pubmed.ncbi.nlm.nih.gov/8655907/" target="_blank" rel="noopener noreferrer">食事制限の心理的影響</a></p>
+
+            <h4>5. 「食べる以外のケア」も追加する</h4>
+            <p>ただし食事の代用にはしません。</p>
+            <p><strong>空腹なら食べる＋怖いなら安心も与える</strong>、です。</p>
+            <p>安心の候補は、温かい飲み物、毛布、休息、誰かへの連絡、次の食事を実際に用意して見える場所に置くことなどです。食べるか我慢するかの二択から、「食べて、さらに安心させる」に変えます。</p>
+
+            <h3>7日間だけ記録するなら</h3>
+            <p>カロリーや体重ではなく、次だけで十分です。</p>
+            <ul>
+              <li>時刻</li>
+              <li>前回食べてからの時間</li>
+              <li>空腹 0～10</li>
+              <li>「もう食べられない」恐怖 0～10</li>
+              <li>頭に浮かんだ正確な言葉</li>
+              <li>食事／間食／グレージング</li>
+              <li>LOC 0～10</li>
+              <li>食後10分の安心度</li>
+              <li>その後、食事を抜いたり補償したりしたか</li>
+            </ul>
+            <p>ここから、あなたが主に</p>
+            <ul>
+              <li>身体的な空腹で警報が鳴るタイプ</li>
+              <li>将来の禁止を予想するラスト・サパー型</li>
+              <li>現実に食事機会が不安定な型</li>
+              <li>感情的な孤独や不安を空腹として感じる型</li>
+              <li>複数が重なった型</li>
+            </ul>
+            <p>のどれなのか、かなり具体的に分析できます。</p>
+            <p>なお、現段階では「認知的・硬直的抑制→脱抑制」だけが主因とはまだ断定できません。むしろ新しい情報からは、<strong>非構造的な食事→空腹の脅威化→予期的摂食→安心による負の強化→LOC</strong>が主経路で、硬直的抑制はそれを増幅する副経路、という仮説がいちばん合っています。</p>
+            <p>意図的に空腹を長時間我慢する「曝露」は、今は勧めません。まず十分かつ規則的に食べる安全を作る段階です。また、LOCが週単位で反復する、嘔吐・下剤・絶食・過剰運動がある、急な体重変化、失神、動悸などがある場合は、摂食障害に詳しい心療内科・精神科や管理栄養士へ相談するのが安全です。</p>
+          </div>
+        </article>
+      </details>
+
+      <details class="food-chat-exchange" open>
+        <summary><span class="food-chat-summary-num">3</span>幼少期の「食べるな」と承認を分析</summary>
+        <article class="food-chat-message user">
+          <div class="food-chat-speaker">あなた</div>
+          <div class="food-chat-bubble">自分は小さい時から食べるな食べるなと言われていた。その反面、食べると、あの、外食とかでよく食べられると、よく食べるねと喜ばれておりました。うん、で、暇つぶしがないから、食べることでしか暇つぶしできなかった。</div>
+        </article>
+        <article class="food-chat-message assistant">
+          <div class="food-chat-speaker">Codex</div>
+          <div class="food-chat-bubble">
+            <p>それは、子どもにとってかなり混乱する食環境です。あなたは一貫して「食べてよい／食べてはいけない」を学べず、状況や相手の反応を読んで食べ方を決めざるを得なかったのだと思います。</p>
+            <p>厳密な意味での診断用語ではありませんが、<strong>摂食に関する二重拘束（double bind的状況）</strong>、そして <strong>approach–avoidance conflict（接近‐回避葛藤）</strong>に近い構造です。</p>
+
+            <h3>あなたの中に形成された可能性のある4つの役</h3>
+            <h4>1. 内在化された「食べるな」役</h4>
+            <p>子どもの頃に繰り返された言葉が、現在は外から言われなくても自分の頭の中で再生されます。</p>
+            <ul>
+              <li>食べるのは悪い</li>
+              <li>これ以上食べてはいけない</li>
+              <li>欲しがる自分はだめ</li>
+              <li>食べるには許可や理由が必要</li>
+            </ul>
+            <p>これは <strong>introjected regulation（取り入れ的調整）</strong>、簡単にいえば「他人の規則を自分の内側に取り込んだ状態」と説明できます。</p>
+
+            <h4>2. 欠乏から守る「今のうちに食べろ」役</h4>
+            <p>禁止されてきたからこそ、食べられる機会を逃すことが危険になります。</p>
+            <ul>
+              <li>今食べないと、また禁止される</li>
+              <li>次にいつ食べられるか分からない</li>
+              <li>食べられるときに確保しないと自分がかわいそう</li>
+            </ul>
+            <p>これが、現在の「もう食べられない、怖い」と強くつながっていそうです。過去には本当に食事の自由がなかったため、完全な“考えすぎ”ではなく、<strong>以前は妥当だった防衛学習が、現在にも残っている</strong>という理解が合います。</p>
+
+            <h4>3. 承認を得る「よく食べる子」役</h4>
+            <p>外食などでは、よく食べると喜ばれた。すると、</p>
+            <blockquote>食べること＝誰かを喜ばせること<br>よく食べる自分＝歓迎される自分</blockquote>
+            <p>という <strong>social reinforcement of eating（摂食への社会的強化）</strong>も成立します。</p>
+            <p>食べると叱られることもあれば、食べると喜ばれることもある。この予測不能な反応は、食事を必要以上に意識させます。自分の空腹・満腹より、相手が喜ぶか、怒るかを参照する <strong>externally regulated eating（外的に調整された摂食）</strong>になりやすい構造です。</p>
+
+            <h4>4. 退屈を処理する「刺激を作れ」役</h4>
+            <p>食べることは、</p>
+            <ul>
+              <li>味や食感による刺激</li>
+              <li>探す・選ぶ・準備するという活動</li>
+              <li>時間の区切り</li>
+              <li>確実に得られる小さな報酬</li>
+            </ul>
+            <p>を一度に提供します。</p>
+            <p>これは単なる感情的摂食より、<strong>boredom eating（退屈摂食）</strong>、<strong>understimulation-driven eating（低刺激状態からの摂食）</strong>、<strong>reward-seeking eating（報酬探索型摂食）</strong>が近そうです。</p>
+            <p>暇になるたびに食べていたなら、「暇・空白・手持ち無沙汰」が食事開始の合図になる <strong>habitual cue–response association（習慣的な手がかり―反応連合）</strong>も形成されています。</p>
+
+            <h3>現在の全体モデル</h3>
+            <p>あなたの場合、単純な</p>
+            <blockquote>制限→反動的過食</blockquote>
+            <p>だけではなく、</p>
+            <blockquote>幼少期の禁止と承認の矛盾<br>→ 自分の空腹・満腹より外部の許可を参照する<br>→ 食べられる機会への希少性が高まる<br>→ 空腹や暇が「今食べなければ」という緊急事態になる<br>→ グレージング・主観的過食・LOC<br>→ 内在化された「食べるな」が発動する<br>→ 食事を抜く／罪悪感／再制限<br>→ 再び欠乏警報</blockquote>
+            <p>という循環が有力です。</p>
+            <p>親による強い食事制限は、子どもの「空腹でなくても食べる行動」や食物反応性、自己調整の難しさと関連することが、縦断研究のレビューでも報告されています。ただし親子間には双方向の影響もあるため、誰か一人を原因と断定するものではありません。<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8671268/" target="_blank" rel="noopener noreferrer">子どもの摂食自己調整に関するレビュー</a></p>
+
+            <h3>対策の中心は「もっと管理する」ことではない</h3>
+            <p>必要なのは、禁止でも放任でもなく、<strong>structure＋autonomy support（構造化＋自律性の支援）</strong>です。</p>
+            <table>
+              <thead><tr><th>以前の方式</th><th>今後作りたい方式</th></tr></thead>
+              <tbody>
+                <tr><td>「食べるな」という強制的制限</td><td>食事・間食を安定して用意する</td></tr>
+                <tr><td>食べられる時だけ大量に許可</td><td>次も必ず食べられると保証する</td></tr>
+                <tr><td>相手の評価で量が決まる</td><td>身体感覚と自分の判断を尊重する</td></tr>
+                <tr><td>暇を食事だけで埋める</td><td>食事を残しつつ、刺激の選択肢を増やす</td></tr>
+                <tr><td>食べすぎたら次を抜く</td><td>次の予定へ普通に戻る</td></tr>
+              </tbody>
+            </table>
+
+            <h4>実際に使う言葉</h4>
+            <p>「食べるな」という声が出たら、</p>
+            <blockquote>これは昔の録音。今の私に命令している事実ではない。私は次の食事も与える。</blockquote>
+            <p>「今食べないとかわいそう」が出たら、</p>
+            <blockquote>私をかわいそうにしない方法は、今だけ大量に救助することではなく、今日も明日も確実に食べさせること。</blockquote>
+            <p>「よく食べれば喜ばれる」が出たら、</p>
+            <blockquote>食べる量は人を喜ばせるための演技ではない。少なくても多くても、私の価値とは関係ない。</blockquote>
+
+            <h3>暇への対策</h3>
+            <p>「暇だから食べたい」とき、食事を禁止する必要はありません。まず三つを別々に確認します。</p>
+            <ol>
+              <li>身体的に空腹か</li>
+              <li>この先食べられない恐怖があるか</li>
+              <li>刺激や活動が不足しているか</li>
+            </ol>
+            <p>複数に当てはまって構いません。</p>
+            <ul>
+              <li>空腹なら食べる</li>
+              <li>恐怖には「次に食べる時刻と内容」を具体的に保証する</li>
+              <li>暇には別の刺激も追加する</li>
+            </ul>
+            <p>非食物の暇つぶしは大げさな趣味でなくてよく、音楽を1曲聴く、短い動画、入浴、外気に当たる、パズル、誰かに一言送るなど、2～10分で開始できるものを複数用意します。</p>
+            <p>重要なのは「食べたいなら代わりに散歩しろ」ではなく、</p>
+            <blockquote>空腹なら食べる。退屈もあるなら、食べた後の活動も用意する</blockquote>
+            <p>という扱いです。食べる楽しみを奪わず、「唯一の暇つぶし」から「いくつかある楽しみの一つ」にしていきます。</p>
+            <p>そして今後は、食べた量について自分を褒めたり叱ったりせず、代わりに、</p>
+            <ul>
+              <li>食事を抜かずに用意できた</li>
+              <li>怖さに気づけた</li>
+              <li>つまみ食いを正式な間食にできた</li>
+              <li>次も食べてよいと伝えられた</li>
+            </ul>
+            <p>という<strong>自己ケアの行動</strong>を評価するのが合っています。</p>
+            <p>この学習史を踏まえると、あなたの問題は「食欲を抑えられない」より、<strong>食べ物を安定して与えてもらえるという信頼を育てられなかったため、自分で緊急確保している</strong>と捉えるほうが正確そうです。これは性格ではなく学習された仕組みなので、安定した食事と新しい反応を繰り返すことで、再学習できます。</p>
+          </div>
+        </article>
+      </details>
+      <div class="food-chat-bottom">
+        <button class="btn btn-g" type="button" data-action-click="closeFoodChat-2105ceb4">← 食事タブへ戻る</button>
+        <button class="btn btn-c" type="button" data-action-click="scrollTo-976d4be2">↑ 先頭へ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EDIT -->
+  <div class="screen" id="scr-edit">
+    <div class="card">
+      <div style="display:flex;gap:8px">
+        <div class="field" style="width:64px;flex-shrink:0"><label>絵文字</label><input type="text" id="eEmoji" placeholder="🌅" style="text-align:center"></div>
+        <div class="field" style="flex:1"><label>ルーチン名</label><input type="text" id="eName" placeholder="朝のルーチン"></div>
+      </div>
+      <h2>ステップ</h2>
+      <div id="stepList"></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-g btn-sm" data-action-click="addStep-6fad8219">＋ 新規ステップ</button>
+        <button class="btn btn-c btn-sm" data-action-click="openLib-023076c3">📚 ライブラリから追加</button>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:16px">
+        <button class="btn btn-p" style="flex:1" data-action-click="saveRoutine-66874b45">保存する</button>
+        <button class="btn btn-g" data-action-click="twoTap-2b100353">🗑 削除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROGRESS -->
+  <div class="screen" id="scr-prog">
+    <div class="statgrid">
+      <div class="stat"><div class="v" id="pRuns">0</div><div class="l">ルーチン実行</div></div>
+      <div class="stat"><div class="v" id="pNotes">0</div><div class="l">つぶやき</div></div>
+      <div class="stat"><div class="v" id="pChecks">0</div><div class="l">チェック完了</div></div>
+    </div>
+    <div class="card">
+      <h2>⭐ レベル <span id="pLevel"></span></h2>
+      <div class="xpbar"><div id="pXpBar" style="width:0%"></div></div>
+      <p class="muted" id="pXpText" style="margin-top:6px"></p>
+    </div>
+    <div class="card" id="rewardShopCard">
+      <div class="reward-shop-head"><h2>🎁 ごほうび交換所</h2><span class="reward-balance"><b id="rewardBalance">0</b> pt</span></div>
+      <p class="muted">行動でたまる固定ポイント（ミニ入口 +3／ルーチン1ステップ +10／チェック +5）。XPとは別なので、交換してもレベルは下がりません。</p>
+      <div class="reward-shop-list" id="rewardShopList"></div>
+      <div class="reward-shop-foot"><span class="muted">小さいごほうびからでOK</span><button class="text-link" type="button" data-action-click="openManage-8ac75f13">ごほうびを設定 →</button></div>
+      <div class="reward-history" id="rewardHistory"></div>
+    </div>
+    <div class="card">
+      <h2>🌱 アクティビティ（直近28日）</h2>
+      <div class="heat" id="heat"></div>
+    </div>
+    <div class="card" id="insightsCard">
+      <h2>🧭 あなたの攻略メモ</h2>
+      <div id="insights" class="insight-list"></div>
+      <p class="insight-foot">直近30日の記録を中心にした仮説です。記録が増えると内容も変わります。ちがったらスルーでOK。</p>
+    </div>
+    <div class="card">
+      <h2>📜 最近のログ</h2>
+      <div class="loglist" id="logs"></div>
+    </div>
+    <div class="card">
+      <h2>✅ チェックリストログ</h2>
+      <div id="habitLogs"></div>
+    </div>
+    <div class="card" id="habitTrackerCard">
+      <div class="habit-tracker-head"><h2>🗓️ チェックの足あと</h2><span class="habit-tracker-range">直近14日</span></div>
+      <p class="muted habit-tracker-help">日付は横、チェック項目は縦に表示。横にスワイプしても項目名は固定されます。✓ 完了 ／ 数字＝完了回数/予定回数 ／ 📝 記録あり ／ ・記録なし ／ — 対象外。マスを押すと詳細を表示します。</p>
+      <div id="habitTrackerDetail" role="status" aria-live="polite"></div>
+      <div id="habitTracker"></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS / CSV -->
+  <div class="screen" id="scr-set">
+    <!-- RECORD / MANAGE -->
+    <button class="btn btn-p btn-full btn-sm" type="button" data-action-click="newRoutine-9cbe3c4a" style="padding:11px;margin-bottom:6px">＋ 新しいルーチンを作る</button>
+    <div class="card" id="habitManageCard">
+      <h2>🌱 チェックリスト項目を管理</h2>
+      <p class="muted">追加後の「✏️ 編集」から、項目のメモ・リンク・日付/曜日/時間帯を設定できます。薬などは1日に複数の実施時刻を登録し、時刻ごとにチェックできます。</p>
+      <div id="habitManageList" style="margin-top:6px"></div>
+      <div class="habit-add">
+        <input type="text" id="habitInput" maxlength="60" placeholder="チェック項目を追加（初期値は毎日）" data-action-keydown="submitShortcut-6f0bfbe8">
+        <button class="btn btn-c btn-sm" type="button" data-action-click="addHabit-3bcec258">＋ 追加</button>
+      </div>
+    </div>
+    <div class="card" id="rewardManageCard">
+      <h2>🎁 ごほうびを管理</h2>
+      <p class="muted">すぐ交換できる小さいものと、ためて選ぶものを混ぜるのがおすすめ。休息・食事・服薬など必要なことは、ポイントの条件にしないでください。</p>
+      <div id="rewardManageList" style="margin-top:6px"></div>
+      <div id="rewardAddArea"></div>
+    </div>
+    <div class="card" id="moodManageCard">
+      <h2>🌡️ 気分ボタンを管理</h2>
+      <p class="muted">気分を押し、その強さを0〜10で選ぶと時刻付きで記録されます。自動同期ONなら約4秒後にGoogle Driveの rvt_sync.json にも保存されます。</p>
+      <div id="moodManageList" style="margin-top:6px"></div>
+      <div class="mood-add">
+        <input class="mood-emoji-input" type="text" id="moodEmojiInput" maxlength="8" value="🙂" aria-label="気分の絵文字">
+        <input class="mood-label-input" type="text" id="moodLabelInput" maxlength="30" placeholder="例：いい感じ" data-action-keydown="if-77e1365e">
+        <button class="btn btn-c btn-sm" type="button" data-action-click="addMood-dd8eb359">＋ 追加</button>
+      </div>
+    </div>
+    <div class="card" id="stepLibraryManageCard">
+      <h2>📚 ステップライブラリを管理</h2>
+      <p class="muted">各ルーチンに保存されているステップを編集できます。🔗共有ステップの変更は、同じステップを使うすべてのルーチンに反映されます。</p>
+      <div id="stepLibraryManageList" style="margin-top:6px"></div>
+    </div>
+    <div class="card" id="mealTemplateManageCard">
+      <h2>🍽 食事テンプレを管理</h2>
+      <p class="muted">食事タブでは前回の内容か自由入力で開始できます。テンプレは過去データとの互換用に管理できます。</p>
+      <div id="mealTemplateManageList" style="margin-top:6px"></div>
+      <div class="habit-add">
+        <input type="text" id="mealTplInput" maxlength="60" placeholder="食事テンプレを追加" data-action-keydown="submitShortcut-aef11782">
+        <button class="btn btn-c btn-sm" type="button" data-action-click="addMealTemplate-4a646c5e">＋ 追加</button>
+      </div>
+    </div>
+    <div class="card" id="foodItemManageCard">
+      <h2>🥨 よく食べるものを管理</h2>
+      <p class="muted">ここから追加でき、食事や衝動の記録からも自動で育つ単品リストです。名前と絵文字を編集できます。</p>
+      <div id="foodItemManageList" style="margin-top:6px"></div>
+      <div class="mood-add">
+        <input class="mood-emoji-input" type="text" id="foodEmojiInput" maxlength="8" value="🥨" aria-label="食べるものの絵文字">
+        <input class="mood-label-input" type="text" id="foodNameInput" maxlength="40" placeholder="食べるものを追加" data-action-keydown="submitShortcut-1cbcae30">
+        <button class="btn btn-c btn-sm" type="button" data-action-click="addFoodItem-5115c349">＋ 追加</button>
+      </div>
+    </div>
+    <div class="card" id="allMemoCard">
+      <h2>📝 すべてのメモ</h2>
+      <div id="allMemoFeed" class="memo-timeline"></div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div class="card">
+      <h2>💬 今日のひとことプール</h2>
+      <p class="muted">どのルーチンでもランダムに読み上げられる汎用テキスト（豆知識・励まし・自作ニュースなど）。</p>
+      <div id="hitokotoChips" style="margin-top:8px"></div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <input type="text" id="hitokotoInput" placeholder="例：水を一杯飲むと脳が起動するよ！">
+        <button class="btn btn-c btn-sm" data-action-click="addHitokoto-fb0313a5">追加</button>
+      </div>
+      <div class="field" style="margin-top:12px"><label>🤖 AIのトーン指示（ステップ用AI生成にも共通）</label>
+        <input type="text" id="aiToneInput" placeholder="例：熱血コーチ風／執事風に上品に／人狼のGM風に" data-action-change="trim-c9d3f362">
+      </div>
+      <button class="btn btn-sm aibtn btn-full" data-action-click="aiHitokoto-aa954100">🤖 AIで追加</button>
+    </div>
+    <div class="card">
+      <h2>📤 CSV エクスポート / インポート</h2>
+      <p class="muted">読み上げテキストCSV形式：<b>ルーチン名,ステップ名,テキスト</b>（ステップ名を <b>*</b> にするとひとことプールに入ります）</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button class="btn btn-c btn-sm" data-action-click="exportTexts-e8b48410">テキストCSV書き出し</button>
+        <button class="btn btn-c btn-sm" data-action-click="getElementById-e8b0133e">テキストCSV読み込み</button>
+        <button class="btn btn-g btn-sm" data-action-click="exportLogs-4b64cbae">ログCSV書き出し</button>
+        <button class="btn btn-g btn-sm" data-action-click="exportHabitLogs-4362d500">チェックリストCSV書き出し</button>
+        <button class="btn btn-p btn-sm" data-action-click="exportChatGPTTimeline-e849a7d9">🤖 ChatGPT用CSV</button>
+        <button class="btn btn-p btn-sm" data-action-click="exportMealCsv-6d0a85f5">🍽 食事CSV</button>
+        <button class="btn btn-p btn-sm" data-action-click="exportUrgeCsv-78e046ca">⚡ 衝動CSV</button>
+        <button class="btn btn-p btn-sm" data-action-click="exportLocCsv-5cc8cca2">🧭 LOC CSV</button>
+      </div>
+      <p class="muted" style="margin-top:8px">ChatGPT用CSVには、ルーチン終了（自動・手動・中断）・チェック完了・1ボタン計測・気分・自由記述メモと、設定に応じて食事・起床・衝動・LOCを時系列で収録します。設定、APIキー、同期合言葉、内部IDは含めません。</p>
+      <input type="file" id="csvFile" accept=".csv,text/csv" style="display:none" data-action-change="importTexts-94800d41">
+    </div>
+    <div class="card" id="mealPrefsCard">
+      <h2>🍽 食事サポート</h2>
+      <div class="field"><label>待機の既定時間</label><select id="setMealWait" data-action-change="saveSettings-695c3c87"><option value="300">5分</option><option value="600">10分</option></select></div>
+      <div class="field"><label><input type="checkbox" id="setMealSpeak" data-action-change="saveSettings-695c3c87" style="width:auto;margin-right:6px">待機の終わりを読み上げる</label></div>
+      <div class="field"><label><input type="checkbox" id="setMealCsv" data-action-change="saveSettings-695c3c87" style="width:auto;margin-right:6px">食事の記録をChatGPT用CSVに含める</label></div>
+      <div class="field"><label><input type="checkbox" id="setMealCsvItems" data-action-change="saveSettings-695c3c87" style="width:auto;margin-right:6px">品目名も含める</label></div>
+      <div class="field"><label><input type="checkbox" id="setMealCsvNotes" data-action-change="saveSettings-695c3c87" style="width:auto;margin-right:6px">自由記述メモも含める</label></div>
+      <div class="field"><label><input type="checkbox" id="setMealTimeline" data-action-change="saveSettings-695c3c87" style="width:auto;margin-right:6px">活動タイムラインに食後・待機後も表示する</label></div>
+      <div class="field"><label><input type="checkbox" id="setMealUrges" data-action-change="saveSettings-695c3c87" style="width:auto;margin-right:6px">衝動の記録もChatGPT用CSVに含める</label></div>
+      <div class="field"><label><input type="checkbox" id="setMealStartTiming" data-action-change="saveSettings-695c3c87" style="width:auto;margin-right:6px">食事開始時に「これから／もう食べてる」を聞く</label></div>
+      <p class="muted">☁️ 同期をONにすると、食事の記録（内容・数値・タグ・メモ）もGoogle Driveに保存されます。</p>
+      <button class="btn btn-g btn-sm" type="button" data-action-click="twoTap-a5d4793a">食事の記録だけ削除</button>
+      <button class="btn btn-g btn-sm" type="button" data-action-click="twoTap-74891956">衝動の記録だけ削除</button>
+      <button class="btn btn-g btn-sm" type="button" data-action-click="twoTap-87c123f7">LOCの記録だけ削除</button>
+    </div>
+    <div class="card">
+      <h2>🔊 音声設定</h2>
+      <div class="field"><label><input type="checkbox" id="setYouTubeAudio" data-action-change="setYouTubeAudio-38f2830b" style="width:auto;margin-right:6px">YouTubeと併用（保存音声）</label></div>
+      <div id="youTubeAudioTools" hidden>
+        <p class="muted">端末読み上げを使わず、保存音声をYouTubeに重ねて鳴らします。まずこのiPhoneで音声を準備してください。未保存の案内は画面だけで知らせます。</p>
+        <div class="field"><label for="youTubeAudioRoutine">音声を準備するルーチン</label><select id="youTubeAudioRoutine" data-action-change="refreshYouTubeAudio-1f0729c9"></select></div>
+        <p class="muted" id="youTubeAudioStatus" role="status" aria-live="polite"></p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+          <button class="btn btn-c btn-sm" type="button" id="youTubeAudioPrepare" data-action-click="prepareYouTubeAudio-dd9cc221" style="white-space:nowrap">音声を準備</button>
+          <button class="btn btn-g btn-sm" type="button" id="youTubeAudioRebuild" data-action-click="twoTap-fa032b2c" style="white-space:nowrap">音声を作り直す</button>
+          <button class="btn btn-g btn-sm" type="button" id="youTubeAudioCancel" data-action-click="cancelYouTubeAudio-b0118deb" hidden style="white-space:nowrap">生成を中止</button>
+        </div>
+        <p class="muted">AI生成音声（Marin）。準備時は共通OpenAIキーを使い、未保存の文章をOpenAIへ送信します。生成料金が発生します。保存済みの音声は再利用し、再生は追加消費なし。音声は端末ごとに準備してください。</p>
+        <p class="muted">日本語の新しい案内を使うには、対象ルーチンを選んで「音声を準備」を押してください。「音声を作り直す」は対象ルーチンと共通案内を再生成します（生成料金が発生）。名前が抜ける・無音・読み違いがある場合に使えます。</p>
+        <p class="muted">YouTubeを流し、下の「テスト再生」で確認してください。iPhoneの消音モードは解除し、タイマーの画面を表示して使ってください。同時再生はiOSの動作に左右されます。YouTubeの自動再開は操作できません。</p>
+      </div>
+      <div class="field"><label>読み上げ速度</label><input type="number" id="setRate" min="0.5" max="2" step="0.1" data-action-change="saveSettings-695c3c87"></div>
+      <div class="field"><label>読み上げ音量</label><input type="range" id="setVoiceVolume" min="0.1" max="1" step="0.05" data-action-change="saveSettings-695c3c87"></div>
+      <div class="field"><label>SE音量</label><input type="range" id="setSfxVolume" min="0.1" max="1" step="0.05" data-action-change="saveSettings-695c3c87"></div>
+      <div class="field"><label><input type="checkbox" id="setMoti" data-action-change="saveSettings-695c3c87" style="width:auto;margin-right:6px">モチベテキストを読み上げる</label></div>
+      <div class="field"><label><input type="checkbox" id="setSound" data-action-change="saveSettings-695c3c87" style="width:auto;margin-right:6px">効果音を鳴らす</label></div>
+      <div class="field"><label>⏱ 時間経過のお知らせ音</label>
+        <select id="setTick" data-action-change="saveSettings-695c3c87">
+          <option value="none">なし</option>
+          <option value="min">1分ごと</option>
+          <option value="30s">30秒ごと</option>
+          <option value="10s">10秒ごと</option>
+        </select>
+      </div>
+      <button class="btn btn-g btn-sm" data-action-click="speak-b14b6810" style="white-space:nowrap">🔊 テスト再生</button>
+      <p class="muted" style="margin-top:8px">iPhoneでは一度ボタンを押した後から音声が有効になります。モチベテキストをONにした時や文章・時間を変更した時は、保存音声を再度準備してください。</p>
+    </div>
+    <div class="card" id="syncSettingsCard">
+      <h2>☁️ 端末間同期（スマホ⇄Mac）</h2>
+      <div class="field"><label>同期URL（GASウェブアプリ）</label><input type="text" id="setSyncUrl" placeholder="https://script.google.com/macros/s/..../exec" data-action-change="saveSettings-695c3c87"></div>
+      <div class="field"><label>合言葉（GAS側のSECRETと同じもの）</label><input type="text" id="setSyncKey" placeholder="例: anchan-0721" data-action-change="saveSettings-695c3c87"></div>
+      <div class="field"><label><input type="checkbox" id="setAutoSync" data-action-change="saveSettings-695c3c87" style="width:auto;margin-right:6px">自動同期（起動時に取得・変更後に自動アップロード）</label></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-c btn-sm" data-action-click="syncPush-02dc6579">☁️ 今すぐアップロード</button>
+        <button class="btn btn-c btn-sm" data-action-click="syncPullSafe-4e3e4dc2">⬇️ 今すぐ取得</button>
+      </div>
+      <p class="muted" id="syncStatus" role="status" aria-live="polite" style="margin-top:8px"></p>
+      <p class="muted" style="margin-top:8px">アップロード時に、ChatGPT用の <b>routine_timeline.csv</b> もGoogle Drive更新用データとして送信します。</p>
+      <p class="muted" style="margin-top:8px">食事の記録（内容・数値・タグ・メモ）も同期対象に含まれます。</p>
+      <p class="muted" style="margin-top:8px">付属の <b>rvt-sync.gs</b> を自分のGoogleアカウントのApps Scriptにデプロイして、URLと合言葉を両端末に入れるだけ。データはあなたのGoogle Drive内に保存されます。AIのAPIキーは同期されません（端末ごとに保持）。</p>
+    </div>
+    <div class="card">
+      <h2>🤖 AI設定（OpenAI共通）</h2>
+      <div class="field"><label for="setApiKey">OpenAI APIキー（AI文章生成・暗記音声で共通／この端末だけ）</label><input type="password" id="setApiKey" placeholder="OpenAI APIキーを入力" autocomplete="off" autocapitalize="none" spellcheck="false" data-action-change="saveSettings-695c3c87" data-action-blur="saveSettings-2c2f910b"></div>
+      <div class="field"><label for="setAiModel">文章生成のモデル（固定）</label><select id="setAiModel" disabled><option value="gpt-6.1-sol">GPT-6.1 Sol</option></select></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-c btn-sm" style="white-space:nowrap" data-action-click="testAiConnection-21553d25">🤖 保存して接続テスト</button>
+        <button class="btn btn-c btn-sm" style="white-space:nowrap" data-action-click="copyAiKey-01ff53f5">📋 キーをコピー</button>
+      </div>
+      <p class="muted" id="aiConnectionStatus" role="status" aria-live="polite" style="margin-top:8px">短いテスト文だけを送信します。少額のAPIクレジットを使用します。</p>
+      <p class="muted">文章生成・接続テストはGPT-6.1 Sol固定です。音声生成は音声専用モデルを使います。OpenAIのキーはステップ用テキスト・ひとこと・AIコメント・暗記音声で共通です。キーは同期・書出に含めません。</p>
+      <div id="apiUsagePanel" style="margin:16px 0;padding:12px;border:1px solid var(--line);border-radius:12px">
+        <h3>APIクレジット（月別の概算）</h3>
+        <div class="field"><label for="apiUsageMonth">集計する月（日本時間）</label><select id="apiUsageMonth" data-action-change="renderApiUsage-25be807b"></select></div>
+        <p id="apiUsageTotal" style="font-size:20px;font-weight:800;margin:8px 0" role="status" aria-live="polite">約 $0.0000 USD</p>
+        <p class="muted" id="apiUsageBreakdown"></p>
+        <p class="muted" id="apiUsageNotice" role="status"></p>
+        <p class="muted">この更新以降、このアプリで使った文章生成・音声生成を、同じAPIキーの利用として合算します。端末間同期を使うと他端末の記録も合算されます。</p>
+        <details><summary class="muted">概算について</summary><p class="muted">使用量の回答がある場合はトークン数、ない場合は文字数・生成音声の長さから推定します。端末TTS・BGM・保存音声の再生は加算しません。過去の利用や他アプリでの利用、通信中断で記録できなかった分は含みません。税・割引・為替等を含む請求額や残高とは異なります。単価確認：2026/11/08（標準料金）。<a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noopener">公式料金</a></p></details>
+      </div>
+      <h3 style="margin-top:14px">💬 記録へのAIコメント</h3>
+      <div class="field"><label for="aiCommentDays">読み取る記録の期間</label><select id="aiCommentDays" data-action-change="saveAiCommentSettings-560a4212"><option value="7">直近7日</option><option value="30">直近30日</option><option value="90">直近90日</option><option value="0">全期間</option></select></div>
+      <div class="field"><label><input type="checkbox" id="aiCommentMeals" style="width:auto;margin-right:6px" data-action-change="saveAiCommentSettings-560a4212">食事・起床・衝動・LOC・安心練習の記録も含める</label></div>
+      <div class="field"><label><input type="checkbox" id="aiCommentNotion" style="width:auto;margin-right:6px" data-action-change="saveAiCommentSettings-560a4212">Notionの記録もAIに送信して、コメントの材料に加える</label></div>
+      <p class="muted">Notionは更新日時で期間を絞り、新しい最大10件の本文・プロパティを抜粋して読み込みます。生成時に対象の記録がOpenAIへ送信されます。</p>
+      <div class="field"><label for="aiCommentPrompt">コメント用プロンプト（自由に編集）</label><textarea id="aiCommentPrompt" rows="6" maxlength="4000" data-action-input="saveAiCommentSettings-2117d4f6" placeholder="例：できていることを具体的に拾い、やさしい口調で。次にできる小さな一歩を1つ教えて。"></textarea></div>
+      <p class="muted">自動保存されます。空欄なら標準の方針でコメントします。メモ・気分・チェック・ルーチン・計測などから、新しい順に最大120件・合計約3万文字まで読み取ります。長いメモは抜粋します。生成ボタンを押すと対象の記録をOpenAIへ送信し、APIクレジットを使用します。</p>
+    </div>
+    <div class="card">
+      <h2>📅 Googleカレンダー</h2>
+      <div class="field"><label>ライフログ・ルーチンの記録をカレンダーに反映</label>
+        <select id="setCalLog" data-action-change="saveSettings-695c3c87">
+          <option value="off">記録しない</option>
+          <option value="ask">記録時に毎回きく</option>
+          <option value="auto">自動で記録する</option>
+        </select>
+      </div>
+      <p class="muted">終了して保存した時間を、開始〜終了の予定として自動記録します。ルーチンの途中保存・終了も対象です。日付をまたいだ記録は翌日まで続く予定になります。</p>
+      <p class="muted" id="calLogStatus" role="status" aria-live="polite"></p>
+      <p class="muted">ホームの「今後の予定」表示もこの連携を使います。GASを最新版（rvt-sync.gs v2）に更新し、「デプロイを管理→新バージョン」で反映してください。</p>
+    </div>
+    <div class="card" id="notionSettingsCard">
+      <h2>📓 Notion連携</h2>
+      <div class="field"><label for="setNotionBridgeUrl">GAS連携URL（空欄なら端末間同期のURL）</label><input type="url" id="setNotionBridgeUrl" placeholder="https://script.google.com/macros/s/…/exec" data-action-change="saveNotionBridgeSettings-2985abb6"></div>
+      <div class="field"><label for="setNotionBridgeKey">連携用合言葉（空欄なら端末間同期の合言葉）</label><input type="password" id="setNotionBridgeKey" autocomplete="off" data-action-change="saveNotionBridgeSettings-2985abb6"></div>
+      <button class="btn btn-c btn-sm" type="button" data-action-click="checkNotionBridge-0e36b7f2">接続確認</button>
+      <p class="muted" id="notionBridgeStatus" role="status" aria-live="polite" style="margin:8px 0">タスクDB・AI材料・コメント保存先とNotionトークンは、GAS側で設定します。</p>
+      <details><summary>ルーチン完了ログの送信（従来機能）</summary>
+      <div class="field"><label>GASウェブアプリURL</label><input type="text" id="setWebhook" placeholder="https://script.google.com/macros/s/..../exec" data-action-change="saveSettings-695c3c87"></div>
+      <p class="muted">完了ごとに <b>date / time / routine / done / total / skips / durationMin</b> をJSONでPOSTします。筋トレログと同様、GAS側でNotion APIに中継してください。GASの `doPost(e)` で `JSON.parse(e.postData.contents)` を受けてNotionページ作成、でOK。</p>
+      <p class="muted" style="margin-top:8px">ホームの「春香ボール」は、上の端末間同期GASを安全な中継として使います。NotionトークンやタスクDB IDは公開HTMLや端末データには保存しません。</p>
+      </details>
+    </div>
+    <div class="card">
+      <h2>💾 データ</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-c btn-sm" data-action-click="backupAll-d8270a3e">全データJSONバックアップ</button>
+        <button class="btn btn-c btn-sm" data-action-click="getElementById-141c1e7b">JSON復元</button>
+        <button class="btn btn-g btn-sm" data-action-click="twoTap-1e4217b8">全データ初期化</button>
+      </div>
+      <input type="file" id="jsonFile" accept=".json" style="display:none" data-action-change="restoreAll-29f7a340">
+      <p class="muted" style="margin-top:8px">データはこの端末のブラウザ内に保存されます。スマホ⇄Mac間はJSONバックアップで引っ越しできます。</p>
+    </div>
+  </div>
+</div>
+
+<!-- RUN -->
+<div id="run">
+  <div class="rhead">
+    <div class="rtitle" id="runTitle"></div>
+    <button class="close" id="runClose" data-action-click="if-29f5ad22">✕ 中断</button>
+  </div>
+  <div class="stepprog" id="runProg"></div>
+  <div class="combo" id="combo"></div>
+  <div class="timer-mode-switch" aria-label="読み上げの実行モード">
+    <button id="btnRunTts" type="button" data-action-click="setRunSpeechMode-76d964f7">TTSで実行</button>
+    <button id="btnRunAudio" type="button" data-action-click="setRunSpeechMode-8e0b701f">保存音声で実行</button>
+  </div>
+  <p class="run-speech-help" id="runSpeechHelp" role="status"></p>
+  <div class="timer-mode-switch" aria-label="ルーチンの実行モード">
+    <button id="btnRunTimer" class="on" type="button" data-action-click="setRunMode-92ac4c86">⏲ タイマー</button>
+    <button id="btnRunChecklist" type="button" data-action-click="setRunMode-982aa61b">☑ チェックリスト</button>
+  </div>
+  <div class="timer-mode-switch" aria-label="タイマーモード">
+    <button id="btnModeDown" class="on" type="button" data-action-click="setTimerMode-943c9b48">⌛ カウントダウン</button>
+    <button id="btnModeUp" class="up" type="button" data-action-click="setTimerMode-d6464132">⏱ 実時間計測</button>
+  </div>
+  <label class="checklist-minutes" id="checklistMinutesField">制限時間 <input id="checklistMinutes" type="number" min="1" max="1440" step="1" inputmode="numeric" value="5" data-action-change="setChecklistMinutes-7660b7d0"> 分</label>
+  <p class="checklist-help">▶ 再生で開始。好きな順にチェックできます。全体の時間を計測し、0秒になっても自動終了しません。</p>
+  <div class="run-audio-controls">
+    <button id="btnVoiceRepeat" class="voice-repeat-btn" type="button" data-action-click="toggleVoiceRepeat-5fdc966a" aria-pressed="false">🔁 読み上げリピート OFF</button>
+    <button id="btnRunMute" class="voice-repeat-btn run-mute-btn" type="button" data-action-click="toggleRunMute-cbaa951d" aria-pressed="false">🔊 音声・効果音 ON</button>
+  </div>
+  <div class="run-timer-overview">
+  <div class="ringwrap">
+    <svg viewBox="0 0 100 100">
+      <defs><linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#35e0ff"/><stop offset="60%" stop-color="#9d7bff"/><stop offset="100%" stop-color="#ff4d8d"/>
+      </linearGradient></defs>
+      <circle class="ring-bg" cx="50" cy="50" r="43"/>
+      <circle class="ring-fg" id="ringFg" cx="50" cy="50" r="43"/>
+    </svg>
+    <div class="ringcenter">
+      <div class="bigem" id="runEmoji">🌅</div>
+      <div class="stepname" id="runStep"></div>
+      <div class="time" id="runTime">0:00</div>
+    </div>
+  </div>
+  <div class="run-timer-details">
+  <div class="run-step-compact" id="runStepCompact"></div>
+  <div class="runstats">
+    <span><span id="runRemainLabel">⏱ 残り</span> <b id="runRemain">-</b></span>
+    <span><span id="runFinishLabel">🏁 終了予定</span> <b id="runFinish">-</b></span>
+  </div>
+  </div>
+  <div class="nextstep" id="runNext" aria-live="polite"></div>
+  </div>
+  <div class="runbtns">
+    <button class="btn btn-g" id="btnPause" data-action-click="togglePause-82e7286b">⏸ 一時停止</button>
+    <button class="btn btn-g" id="btnSkipStep" data-action-click="skipStep-fac5563b">⏭ スキップ</button>
+    <button class="btn btn-p" id="btnDoneStep" data-action-click="doneStep-7af57126">✅ できた！</button>
+  </div>
+  <section class="routine-checklist" id="routineChecklist" aria-label="ルーチンのステップ一覧"></section>
+  <button id="btnRunMuteBottom" class="voice-repeat-btn run-mute-btn run-mute-bottom" type="button" data-action-click="toggleRunMute-cbaa951d" aria-pressed="false">🔊 音声・効果音 ON</button>
+  <div class="checklist-finish"><button class="btn btn-p" type="button" data-action-click="finishChecklistRun-bc4268f7">🏁 終了</button></div>
+  <button class="btn btn-c run-save-end" type="button" data-action-click="twoTap-c02c97c7">💾 途中保存して終わります</button>
+  <div class="moti" id="runMoti">…</div>
+  <button class="voice-repeat-btn" id="btnRunSpeakAgain" type="button" data-action-click="speakCurrentRunStep-7c9c2f86">🔊 ステップ名をもう一度</button>
+  <details class="run-message-editor" id="runMessageEditor">
+    <summary>💬 読み上げメッセージを追加・編集</summary>
+    <p class="muted">保存した内容は次回の実行から反映します。今回の読み上げは変わりません。共有ステップの編集は他のルーチンにも保存されます。</p>
+    <div class="field"><label for="runMessageTarget">編集するメッセージ</label><select id="runMessageTarget" data-action-change="selectRunMessageTarget-92bb1a89"></select></div>
+    <div id="runMessageRows"></div>
+    <div class="run-message-actions">
+      <button class="btn btn-c btn-sm" type="button" data-action-click="addRunMessageRow-b220d740">＋ メッセージ</button>
+      <button class="btn btn-p btn-sm" type="button" data-action-click="saveRunMessages-7067b3fe">次回用に保存</button>
+    </div>
+    <p class="muted" id="runMessageStatus" role="status"></p>
+  </details>
+  <div class="run-note-composer">
+    <div class="run-note-head"><span>📝 実行中のひとこと</span><span class="run-note-context" id="runNoteContext"></span></div>
+    <div class="run-note-row">
+      <textarea id="runNoteInput" rows="2" maxlength="280" placeholder="いま考えたこと・感じたこと…" data-action-keydown="submitShortcut-1e9b4a0c"></textarea>
+      <button class="btn btn-c" type="button" data-action-click="addRunNote-e2c9614a">記録</button>
+    </div>
+  </div>
+  <div class="runmemo" id="runMemo" style="display:none"></div>
+  <div class="runck" id="runCk" style="display:none"></div>
+    <div class="countup-step-tools" id="countUpStepTools">
+      <p class="hint">今回の末尾に追加し、次回用にも保存します</p>
+      <div class="habit-add">
+        <input type="text" id="runNewStepInput" maxlength="60" placeholder="新しいステップ名" data-action-keydown="submitShortcut-d4074fae">
+        <button class="btn btn-p btn-sm" type="button" data-action-click="addRunStep-06b947aa">＋ 新規</button>
+      </div>
+      <label class="run-step-duration">追加する時間 <input id="runNewStepSec" type="number" min="5" max="86400" step="1" value="60" inputmode="numeric"> 秒</label>
+      <button class="btn btn-c btn-sm btn-full" type="button" data-action-click="openLib-8542dcc7">📚 ライブラリから追加</button>
+    </div>
+  <div class="upcoming" id="upcomingWrap">
+    <h3>▼ このあとのステップ（↑↓で並べ替え・✏️で編集）</h3>
+    <div id="upcoming"></div>
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <button class="btn btn-g btn-sm" style="flex:1" data-action-click="twoTap-4312cbfc">🏁 全スキップで完了</button>
+      <button class="btn btn-g btn-sm" style="flex:1" data-action-click="twoTap-6c6f1fc7">✕ 中断する</button>
+    </div>
+  </div>
+  <section class="run-daily-checklist" id="runHabitCard" aria-label="今日のチェックリスト" aria-live="polite"></section>
+</div>
+<div id="flash"></div>
+
+<div id="result">
+  <div class="rescard">
+    <div class="restitle dot" id="resTitle">CLEAR!!</div>
+    <div class="resname" id="resName"></div>
+    <div class="resgrid">
+      <div><div class="rv" id="resSteps">-</div><div class="rl">ステップ</div></div>
+      <div><div class="rv" id="resXp">-</div><div class="rl">獲得XP</div></div>
+      <div><div class="rv" id="resTime">-</div><div class="rl">かかった時間</div></div>
+    </div>
+    <div class="resgrid" style="margin-top:8px">
+      <div><div class="rv" id="resLevel">-</div><div class="rl">レベル</div></div>
+      <div><div class="rv" id="resStreak">-</div><div class="rl">連続日数🔥</div></div>
+      <div><div class="rv" id="resTotal">-</div><div class="rl">通算完了</div></div>
+    </div>
+    <div class="ressub" id="resSub"></div>
+    <button class="btn btn-p btn-full" style="margin-top:16px" data-action-click="closeResult-c6086476">🏠 ホームへ</button>
+    <p class="muted" style="text-align:center;margin-top:10px"><span id="resCount">20</span>秒後に自動でホームに戻ります</p>
+  </div>
+</div>
+
+<div id="rescueModal" data-action-click="if-9e4a1e2b">
+  <div class="sheet" id="rescueSheet"></div>
+</div>
+
+<button id="memoFab" class="btn btn-p" type="button" aria-haspopup="dialog" aria-controls="memoModal" aria-expanded="false" data-action-click="openMemoComposer-80fc9c36">💬 つぶやく</button>
+<div id="memoModal" hidden data-action-click="if-6af9f563">
+  <div class="sheet memo-composer" role="dialog" aria-modal="true" aria-labelledby="memoComposerTitle" tabindex="-1">
+    <div class="memo-section-head"><h2 id="memoComposerTitle">💬 つぶやく</h2><button class="text-link" type="button" data-action-click="openManage-3d0c4021">すべて見る →</button><button class="memo-close" type="button" aria-label="つぶやきを閉じる" data-action-click="closeMemoComposer-aa8d8564">✕</button></div>
+    <div class="memo-inputrow">
+      <textarea id="personalMemoInput" rows="2" maxlength="280" placeholder="いま思ったことをつぶやく…" aria-label="つぶやき" data-action-input="updateMemoCount-85ac430d" data-action-keydown="submitShortcut-fe55cad7"></textarea>
+      <div class="memo-actions">
+        <button id="memoMicBtn" class="btn btn-g memo-mic" type="button" data-action-click="toggleMemoVoice-919eafe3">🎙️ 音声</button>
+        <button class="btn btn-c" type="button" data-action-click="addPersonalNote-65c3e0ed">投稿</button>
+      </div>
+    </div>
+    <div class="memo-meta"><span id="memoVoiceStatus">マイクで音声入力できます</span><span><b id="memoCharCount">0</b>/280</span></div>
+    <div class="mood-quick">
+      <div class="mood-quick-head"><span class="mood-quick-title">🌡️ 今の気分や活動</span><span class="mood-last" id="moodLast"></span><button class="text-link" type="button" data-action-click="openManage-25e45c59">編集 →</button></div>
+      <div class="mood-buttons" id="moodButtons"></div>
+      <div class="mood-intensity-picker" id="moodIntensityPicker" hidden></div>
+      <div class="mood-activity-picker" id="moodActivityPicker" hidden></div>
+      <div class="mood-boredom-panel" id="moodBoredomPanel" hidden aria-live="polite"><div class="boredom-card" id="boredomCard"></div></div>
+    </div>
+    <div id="personalMemoFeed" class="memo-feed"></div>
+  </div>
+</div>
+
+<div id="libModal" data-action-click="if-0db012b4">
+  <div class="sheet">
+    <h2>📚 ステップライブラリ</h2>
+    <p class="muted" style="margin-bottom:10px">他のルーチンのステップをコピーして追加できます（読み上げテキスト・メモ・秒数ごと）。</p>
+    <div id="libList"></div>
+    <button class="btn btn-g btn-full btn-sm" data-action-click="getElementById-9841d36b" style="margin-top:8px">閉じる</button>
+  </div>
+</div>
+
+<canvas id="fx"></canvas>
+<div id="jackpot"><div class="jp"><div class="jt" id="jpText">JACKPOT!!</div><div class="js" id="jpSub"></div></div></div>
+
+<div id="mealWaitBar" role="status" aria-live="off"></div>
+
+<nav class="tabbar" aria-label="メインメニュー">
+  <div class="tabbar-brand" aria-hidden="true"><span class="app-mark">✓</span><strong>Routine</strong></div>
+  <button class="on" data-scr="scr-home" data-action-click="tab-6d43c0b7"><span class="ti">🏠</span>ホーム</button>
+  <button data-scr="scr-lifelog" data-action-click="tab-6d43c0b7"><span class="ti">⏱️</span>ライフログ</button>
+  <button data-scr="scr-memory" data-action-click="tab-6d43c0b7"><span class="ti">📚</span>暗記</button>
+  <button data-scr="scr-notes" data-action-click="tab-6d43c0b7"><span class="ti">🗒️</span>メモ</button>
+  <button data-scr="scr-prog" data-action-click="tab-6d43c0b7"><span class="ti">📊</span>進捗</button>
+  <button data-scr="scr-meal" data-action-click="tab-6d43c0b7"><span class="ti">🍽</span>食事</button>
+  <button data-scr="scr-life" data-action-click="tab-6d43c0b7"><span class="ti">🌱</span>ライフプラン</button>
+  <button data-scr="scr-set" data-action-click="tab-6d43c0b7"><span class="ti">⚙️</span>設定</button>
+</nav>
+
+<script src="{{APP_JS}}" defer></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 (async()=>{
-  const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fs.readFileSync(path.join(__dirname,'..','index.html')))});
+  const server=http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port,engine=process.env.RVT_BROWSER==='webkit'?webkit:chromium;
   const executablePath=process.env.RVT_BROWSER_PATH||(process.platform==='darwin'&&engine===chromium?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined);
@@ -12,7 +12,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
     for(const width of [380,1200]){
       const context=await browser.newContext({viewport:{width,height:840},isMobile:width<960,hasTouch:width<960});
       await context.addInitScript(()=>{
-        localStorage.setItem('rvt_v1',JSON.stringify({routines:[{id:'qa',name:'確認用ルーチン',emoji:'🌅',steps:[{id:'a',sharedId:'shared',name:'水を飲む',sec:60,texts:['元のメッセージ']},{id:'b',sharedId:'shared',name:'水を飲む',sec:60,texts:['元のメッセージ']}]}],hitokoto:[],settings:{autoSync:false,syncUrl:'https://sync.invalid',sound:false,calLog:'off',moti:true}}));
+        localStorage.setItem('rvt_v1',JSON.stringify({routines:[{id:'qa',name:'確認用ルーチン',emoji:'🌅',steps:[{id:'a',sharedId:'shared',name:'水を飲む',sec:60,texts:['元のメッセージ']},{id:'b',sharedId:'shared',name:'水を飲む',sec:60,texts:['元のメッセージ']}]}],hitokoto:[],settings:{autoSync:false,syncUrl:'https://script.google.com/macros/s/synthetic-sync/exec',sound:false,calLog:'off',moti:true}}));
         window.qaSpoken=[];
         Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{
           speaking:false,pending:false,paused:false,getVoices:()=>[],addEventListener(){},
@@ -65,8 +65,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
       await page.locator('#btnRunSpeakAgain').click();assert.equal(await page.evaluate(()=>qaSpoken.at(-1).text),'実行中に追加、45秒です。');
       const overflow=await page.evaluate(()=>[...document.querySelectorAll('#run button,#run select')].filter(el=>el.clientWidth&&el.scrollWidth>el.clientWidth+2).map(el=>el.id||el.textContent));
       assert.deepEqual(overflow,[],'controls must fit at '+width+'px');
-      await page.locator('#runMessageEditor').screenshot({path:'/tmp/rvt-run-messages-'+(process.env.RVT_BROWSER||'chromium')+'-'+width+'.png'});
-      await page.evaluate(()=>{document.getElementById('run').scrollTop=0});await page.screenshot({path:'/tmp/rvt-run-controls-'+(process.env.RVT_BROWSER||'chromium')+'-'+width+'.png'});
+      await page.locator('#runMessageEditor').screenshot({path:require('node:os').tmpdir()+'/rvt-run-messages-'+(process.env.RVT_BROWSER||'chromium')+'-'+width+'.png'});
+      await page.evaluate(()=>{document.getElementById('run').scrollTop=0});await page.screenshot({path:require('node:os').tmpdir()+'/rvt-run-controls-'+(process.env.RVT_BROWSER||'chromium')+'-'+width+'.png'});
       await page.evaluate(()=>{run.leftMs=0;tick()});
       assert.equal(await page.evaluate(()=>run.idx),3,'automatic expiry advances to the added library step');
       assert((await page.evaluate(()=>qaSpoken.at(-1).text)).startsWith(await page.evaluate(()=>run.r.steps[3].name)));

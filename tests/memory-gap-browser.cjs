@@ -2,7 +2,7 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 (async()=>{
-  const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fs.readFileSync(path.join(__dirname,'..','index.html')))});
+  const server=http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port,engine=process.env.RVT_BROWSER==='webkit'?webkit:chromium;
   let browser;
@@ -10,7 +10,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
     browser=await engine.launch({executablePath:process.env.RVT_BROWSER_PATH||(process.platform==='darwin'&&engine===chromium?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined),headless:true});
     for(const width of [380,1200]){
       const context=await browser.newContext({viewport:{width,height:840},isMobile:width<960,hasTouch:width<960});
-      await context.addInitScript(()=>{if(!localStorage.getItem('rvt_v1'))localStorage.setItem('rvt_v1',JSON.stringify({settings:{autoSync:false,syncUrl:'https://sync.invalid',sound:false}}))});
+      await context.addInitScript(()=>{if(!localStorage.getItem('rvt_v1'))localStorage.setItem('rvt_v1',JSON.stringify({settings:{autoSync:false,syncUrl:'https://script.google.com/macros/s/synthetic-sync/exec',sound:false}}))});
       const page=await context.newPage(),errors=[],apiRequests=[];page.on('pageerror',e=>errors.push(e.message));
       await page.route('**/*',route=>{if(route.request().url().startsWith(origin))return route.continue();if(route.request().url().includes('api.openai.com'))apiRequests.push(route.request().url());return route.abort()});
       await page.goto(origin);await page.locator('[data-scr="scr-memory"]').click();await page.waitForFunction(()=>memoryState.ready);
@@ -53,7 +53,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
       assert.equal(await page.locator('#memStudyGap').innerText(),'無音 2秒');
       const overflow=await page.evaluate(()=>[...document.querySelectorAll('#memStudyGapPanel button,#memStudyGapPanel input')].filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.textContent));assert.deepEqual(overflow,[]);
       assert((await page.locator('#memStage').evaluate(el=>el.clientHeight))>100);
-      await page.locator('#memStudyGapPanel').screenshot({path:'/private/tmp/rvt-memory-gap-'+(process.env.RVT_BROWSER||'chromium')+'-'+width+'.png'});
+      await page.locator('#memStudyGapPanel').screenshot({path:require('node:os').tmpdir()+'/rvt-memory-gap-'+(process.env.RVT_BROWSER||'chromium')+'-'+width+'.png'});
       await page.locator('#memStudyGapPanel input').press('Escape');assert.equal(await page.locator('#memStudyGapPanel').isVisible(),false);
       assert.equal(await page.evaluate(()=>document.activeElement.id),'memStudyGap');
       // Free TTS keeps the current utterance and applies the new delay at the next boundary.

@@ -2,14 +2,14 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 (async()=>{
-  const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fs.readFileSync(path.join(__dirname,'..','index.html')))});
+  const server=http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port,engine=process.env.RVT_BROWSER==='webkit'?webkit:chromium;
   let browser;
   try{
     browser=await engine.launch({executablePath:process.env.RVT_BROWSER_PATH||(process.platform==='darwin'&&engine===chromium?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined),headless:true});
     const context=await browser.newContext({viewport:{width:380,height:840},isMobile:true,hasTouch:true});
-    await context.addInitScript(()=>{if(!localStorage.getItem('rvt_v1'))localStorage.setItem('rvt_v1',JSON.stringify({settings:{autoSync:false,syncUrl:'https://sync.invalid',sound:false}}))});
+    await context.addInitScript(()=>{if(!localStorage.getItem('rvt_v1'))localStorage.setItem('rvt_v1',JSON.stringify({settings:{autoSync:false,syncUrl:'https://script.google.com/macros/s/synthetic-sync/exec',sound:false}}))});
     const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
     await page.goto(origin);await page.locator('[data-scr="scr-memory"]').click();
@@ -65,7 +65,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
     assert.equal(await page.evaluate(()=>JSON.parse(qaRequests[5].input).lines[0].line),41);
     const overflow=await page.evaluate(()=>[...document.querySelectorAll('#memTools button')].filter(el=>!el.hidden&&el.scrollWidth>el.clientWidth+2).map(el=>el.id||el.textContent));
     assert.deepEqual(overflow,[]);
-    await page.locator('#memTools').screenshot({path:'/private/tmp/rvt-memory-map-'+(process.env.RVT_BROWSER||'chromium')+'-380.png'});
+    await page.locator('#memTools').screenshot({path:require('node:os').tmpdir()+'/rvt-memory-map-'+(process.env.RVT_BROWSER||'chromium')+'-380.png'});
     // Undo is invalidated by later edits; it cannot discard new text.
     await page.evaluate(()=>{memorySetEditorHTML('<div>後から書いた本文</div>');memoryChanged()});await page.evaluate(()=>memoryUndoAutoMark());
     assert.equal(await page.locator('#memEditor').innerText(),'後から書いた本文');assert.equal(await page.locator('#memAutoMarkUndo').isVisible(),false);

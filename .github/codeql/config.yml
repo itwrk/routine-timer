@@ -1,0 +1,9 @@
+name: Application source security
+paths:
+  - src
+  - scripts
+paths-ignore:
+  - assets/app.js
+  - tests
+queries:
+  - uses: security-extended

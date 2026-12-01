@@ -2,7 +2,7 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 (async()=>{
-  const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fs.readFileSync(path.join(__dirname,'..','index.html')))});
+  const server=http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port,engine=process.env.RVT_BROWSER==='webkit'?webkit:chromium;
   let browser;
@@ -10,7 +10,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
     browser=await engine.launch({executablePath:process.env.RVT_BROWSER_PATH||(process.platform==='darwin'&&engine===chromium?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined),headless:true});
     for(const width of [380,1200]){
       const context=await browser.newContext({viewport:{width,height:840},isMobile:width<960,hasTouch:width<960});
-      await context.addInitScript(()=>{if(!localStorage.getItem('rvt_v1'))localStorage.setItem('rvt_v1',JSON.stringify({settings:{autoSync:false,syncUrl:'https://sync.invalid',sound:false}}))});
+      await context.addInitScript(()=>{if(!localStorage.getItem('rvt_v1'))localStorage.setItem('rvt_v1',JSON.stringify({settings:{autoSync:false,syncUrl:'https://script.google.com/macros/s/synthetic-sync/exec',sound:false}}))});
       const page=await context.newPage(),errors=[],apiRequests=[];page.on('pageerror',e=>errors.push(e.message));
       page.setDefaultTimeout(12000);
       const wait=async(fn)=>{try{await page.waitForFunction(fn,{},{timeout:12000})}catch(e){console.error(await page.evaluate(()=>({reverb:memoryPrefs.reverb,playing:memoryState.playing,prepared:memoryState.prepared?.plan.prefs.reverb,pending:memoryState.echoRestore&&{playing:memoryState.echoRestore.playing,position:memoryState.echoRestore.position},audio:{paused:document.getElementById('memAudio').paused,ready:document.getElementById('memAudio').readyState,time:document.getElementById('memAudio').currentTime,error:document.getElementById('memAudio').error?.message},status:document.getElementById('memStatus').textContent})));throw e;}};
@@ -48,7 +48,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
         await wait(()=>memoryState.prepared?.plan.prefs.reverbAmount===.55&&memoryState.echoRestore===null);
         assert.equal(await page.evaluate(()=>qaGenerated),0);
         assert.equal(await page.evaluate(async()=>new Uint8Array(await qaOriginalClip.arrayBuffer()).every((v,i)=>v===qaPcm[i])),true);
-        await page.locator('.mem-player').screenshot({path:'/private/tmp/rvt-memory-reverb-webkit-'+width+'.png'});
+        await page.locator('.mem-player').screenshot({path:require('node:os').tmpdir()+'/rvt-memory-reverb-webkit-'+width+'.png'});
         await page.reload();await page.locator('[data-scr="scr-memory"]').click();await page.waitForFunction(()=>memoryState.ready);
         assert.equal(await page.locator('#memReverb').getAttribute('aria-pressed'),'true');assert.equal(await page.evaluate(()=>memoryPrefs.reverbAmount),.55);
         await page.locator('#memEngine').selectOption('device');assert.equal(await page.locator('#memReverb').isDisabled(),true);
@@ -96,7 +96,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
       const url=await page.locator('#memAudio').getAttribute('src');
       await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
       assert.equal(await page.locator('#memAudio').evaluate(a=>a.paused),false);assert.equal(await page.locator('#memAudio').getAttribute('src'),url);
-      await page.locator('.mem-player').screenshot({path:'/private/tmp/rvt-memory-reverb-'+(process.env.RVT_BROWSER||'chromium')+'-'+width+'.png'});
+      await page.locator('.mem-player').screenshot({path:require('node:os').tmpdir()+'/rvt-memory-reverb-'+(process.env.RVT_BROWSER||'chromium')+'-'+width+'.png'});
       assert.equal(await page.evaluate(()=>document.getElementById('memReverb').scrollWidth<=document.getElementById('memReverb').clientWidth+2),true);
       await page.locator('#memEcho').click();await wait(()=>memoryState.prepared?.plan.prefs.echo&&memoryState.prepared.plan.prefs.reverb&&memoryState.echoRestore===null);
       assert.equal(await page.locator('#memReverb').getAttribute('aria-pressed'),'true');

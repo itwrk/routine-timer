@@ -5,10 +5,7 @@ const assert = require('node:assert/strict'),
   http = require('node:http'),
   path = require('node:path');
 (async () => {
-  const server = http.createServer((req, res) => {
-    res.setHeader('Content-Type', 'text/html;charset=utf-8');
-    res.end(fs.readFileSync(path.join(__dirname, '..', 'index.html')));
-  });
+  const server = http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   const useWebkit = process.env.RVT_BROWSER === 'webkit';
@@ -32,7 +29,7 @@ const assert = require('node:assert/strict'),
     await context.addInitScript(() =>
       localStorage.setItem(
         'rvt_v1',
-        JSON.stringify({ settings: { sound: false, autoSync: false, syncUrl: 'https://sync.invalid' } })
+        JSON.stringify({ settings: { sound: false, autoSync: false, syncUrl: 'https://script.google.com/macros/s/synthetic-sync/exec' } })
       )
     );
     const page = await context.newPage(),

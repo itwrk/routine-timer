@@ -1,14 +1,14 @@
 // NODE_PATH=<external playwright>/node_modules [RVT_BROWSER=webkit] node tests/memory-reader-browser.cjs
 const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http');
 (async()=>{
-  const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html;charset=utf-8');res.end(fs.readFileSync('index.html','utf8'));});
+  const server=http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const origin='http://127.0.0.1:'+server.address().port,useWebkit=process.env.RVT_BROWSER==='webkit';
   const browser=await(useWebkit?webkit:chromium).launch({headless:true,executablePath:useWebkit?undefined:process.env.RVT_CHROME_PATH||(process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined)});
   try{
     for(const size of [{width:380,height:820},{width:1200,height:900}]){
       const context=await browser.newContext({viewport:size,isMobile:size.width<500,hasTouch:size.width<500});
-      await context.addInitScript(()=>localStorage.setItem('rvt_v1',JSON.stringify({settings:{autoSync:false,syncUrl:'https://sync.invalid',sound:false}})));
+      await context.addInitScript(()=>localStorage.setItem('rvt_v1',JSON.stringify({settings:{autoSync:false,syncUrl:'https://script.google.com/macros/s/synthetic-sync/exec',sound:false}})));
       const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
       await page.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());
       await page.goto(origin);await page.locator('[data-scr="scr-memory"]').click();await page.waitForFunction(()=>memoryState.ready);
@@ -101,7 +101,7 @@ const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict
         memoryState.readScrollTop=0;memoryToggleMode();
       });
       await page.waitForTimeout(500); // Let the ordinary button feedback finish before the preview.
-      await page.screenshot({path:`/tmp/rvt-memory-reader-${useWebkit?'webkit':'chrome'}-${size.width}.png`});
+      await page.screenshot({path:`${require('node:os').tmpdir()}/rvt-memory-reader-${useWebkit?'webkit':'chrome'}-${size.width}.png`});
       assert.deepEqual(errors,[]);
       console.log(`PASS ${useWebkit?'WebKit':'Chrome'} ${size.width}px: fixed sheet, native scrolling through overlay, checks, controls, last-line reveal, resize, edit return, settings and navigation`);
       await context.close();

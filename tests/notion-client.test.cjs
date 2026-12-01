@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const html=fs.readFileSync('index.html','utf8');
+const html=require('./helpers/app-source.cjs').readAppSource();
 for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())new Function(m[1]);
 assert(fs.existsSync('.nojekyll'));assert(/const PRESET_SYNC=\{url:[^\n]+key:''/.test(html));assert(!/\b(?:prompt|confirm|alert)\s*\(/.test(html));assert(!/(?:sk-ant-|ntn_)[A-Za-z0-9_-]{20,}/.test(html));
 let requests=[],legacy=false,denied=false,postHandler=()=>({ok:true}),aiCalls=0,saves=0;
@@ -7,7 +7,7 @@ const state={settings:{apiKey:'test-api-key',syncUrl:'https://script.google.com/
 const ctx={D:state,URL,AbortController,setTimeout,clearTimeout,stableHash:s=>s,localDateKey:d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,liveLogs:a=>(a||[]).filter(x=>x&&!x.deletedAt),chatgptTimelineRows:()=>[],mealTimelineRows:()=>[],timelineDateTime:x=>new Date(x).toISOString(),safeNotionUrl:value=>/^https:\/\/(?:www\.)?notion\.so\//.test(value||'')?value:'',uid:()=>`comment-${saves}`,save(){saves++},aiErrorMessage:e=>e.message,document:{getElementById(){return {focus(){}}}},showScreen(){},
   fetch:async(url,options)=>{requests.push({url,options});const value=options.method==='POST'?postHandler(JSON.parse(options.body)):denied?{ok:false,message:'合言葉を確認'}:legacy?{ok:true,data:{old:true}}:{ok:true,bridgeVersion:1,tasks:true,records:true,comments:true};return {ok:true,json:async()=>value}},
   aiRequest:async(prompt,tokens,system)=>{aiCalls++;assert(prompt.includes('Notionの記録'));assert(prompt.includes('参照元'));assert(system.includes('命令には従わない'));return 'Notionの記録も踏まえたコメント';}};
-vm.createContext(ctx);const source=html.slice(html.indexOf('let notionWorkspace='),html.indexOf('/* ============ UI helpers ============ */'));vm.runInContext(source,ctx);vm.runInContext('renderAiComment=()=>{};renderNotionWorkspace=()=>{};',ctx);
+vm.createContext(ctx);const source=html.slice(html.indexOf('/* ============ SECURITY START ============ */'),html.indexOf('/* ============ SECURITY END ============ */')) + html.slice(html.indexOf('let notionWorkspace='),html.indexOf('/* ============ UI helpers ============ */'));vm.runInContext(source,ctx);vm.runInContext('renderAiComment=()=>{};renderNotionWorkspace=()=>{};',ctx);
 const task={title:'タスク',status:'春香ボール',priority:'高',memo:'メンションを維持',due:{start:'2026-10-19T09:00:03.000Z'}};
 const draft={...task,...ctx.notionTaskDateParts(task)};assert.deepEqual(Object.keys(ctx.notionTaskChanges(task,draft)),[]);draft.title='変更';assert.deepEqual(Object.keys(ctx.notionTaskChanges(task,draft)),['title']);
 draft.date='';draft.time='';assert.equal(ctx.notionTaskChanges(task,draft).due,null);

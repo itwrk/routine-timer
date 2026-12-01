@@ -1,0 +1,42 @@
+{
+  "scripts": [
+    "src/core/security.js",
+    "src/core/data.js",
+    "src/features/life-plan.js",
+    "src/core/api-usage.js",
+    "src/core/storage.js",
+    "src/features/rewards-level.js",
+    "src/features/speech.js",
+    "src/features/effects.js",
+    "src/features/drag-drop.js",
+    "src/features/openai.js",
+    "src/features/notion.js",
+    "src/features/ai-comments.js",
+    "src/core/ui.js",
+    "src/features/boredom.js",
+    "src/features/notes.js",
+    "src/features/home.js",
+    "src/features/lifelog.js",
+    "src/features/mood-memo.js",
+    "src/features/habits.js",
+    "src/features/manage.js",
+    "src/features/insights.js",
+    "src/features/journey.js",
+    "src/features/routine-editor.js",
+    "src/features/routine-run.js",
+    "src/features/progress.js",
+    "src/features/meals.js",
+    "src/features/sync.js",
+    "src/features/notion-overview.js",
+    "src/features/calendar.js",
+    "src/features/settings.js",
+    "src/core/actions.js",
+    "src/features/memory.js",
+    "src/features/memory-audio.js",
+    "src/core/bootstrap.js"
+  ],
+  "styles": [
+    "src/styles/base.css",
+    "src/styles/memory.css"
+  ]
+}

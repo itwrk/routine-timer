@@ -1,20 +1,17 @@
 // NODE_PATH=<playwright install>/node_modules node tests/lifelog-calendar-browser.cjs
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 
 (async () => {
-  const server = http.createServer((req, res) => {
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.end(fs.readFileSync(path.join(__dirname, '..', 'index.html')));
-  });
+  const server = http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
-    browser = await chromium.launch({
-      executablePath: process.env.RVT_CHROME_PATH || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined),
+    browser = await (process.env.RVT_BROWSER === 'webkit' ? webkit : chromium).launch({
+      executablePath: process.env.RVT_BROWSER_PATH || (process.env.RVT_BROWSER === 'webkit' ? undefined : process.env.RVT_CHROME_PATH || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined)),
       headless: true
     });
     const origin = `http://127.0.0.1:${server.address().port}`;
@@ -33,7 +30,7 @@ const path = require('node:path');
         routines: [{ id: 'synthetic-routine', name: '朝の準備', emoji: '🌅', steps: [
           { id: 'synthetic-step', name: '水を飲む', emoji: '💧', sec: 60, texts: [] }
         ] }],
-        settings: { autoSync: false, syncUrl: 'https://sync.invalid', syncKey: 'synthetic-key', calLog: 'off', sound: false, moti: false }
+        settings: { autoSync: false, syncUrl: 'https://script.google.com/macros/s/synthetic-sync/exec', syncKey: 'synthetic-key', calLog: 'off', sound: false, moti: false }
       }));
     }, { start });
     const writes = [], errors = [];
@@ -41,7 +38,7 @@ const path = require('node:path');
     await context.route('**/*', async route => {
       const req = route.request();
       if (req.url().startsWith(origin)) return route.continue();
-      if (!req.url().startsWith('https://sync.invalid')) return route.abort();
+      if (!req.url().startsWith('https://script.google.com/macros/s/synthetic-sync/exec')) return route.abort();
       if (req.method() === 'POST') {
         const body = req.postDataJSON();
         if (body.action === 'addEvent') {

@@ -1,21 +1,18 @@
 // NODE_PATH=<playwright install>/node_modules node tests/lifelog-browser.cjs
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 
 (async () => {
-  const server = http.createServer((req, res) => {
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.end(fs.readFileSync(path.join(__dirname, '..', 'index.html')));
-  });
+  const server = http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
     const origin = `http://127.0.0.1:${server.address().port}`;
-    browser = await chromium.launch({
-      executablePath: process.env.RVT_CHROME_PATH || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined),
+    browser = await (process.env.RVT_BROWSER === 'webkit' ? webkit : chromium).launch({
+      executablePath: process.env.RVT_BROWSER_PATH || (process.env.RVT_BROWSER === 'webkit' ? undefined : process.env.RVT_CHROME_PATH || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined)),
       headless: true
     });
     const context = await browser.newContext({ viewport: { width: 380, height: 820 }, isMobile: true, hasTouch: true });
@@ -31,7 +28,7 @@ const path = require('node:path');
             { id: 'synthetic-copy', sharedId: 'synthetic-shared', name: '片づけ', emoji: '🧹', sec: 60, texts: [] }
           ] }
         ],
-        settings: { autoSync: false, syncUrl: 'https://sync.invalid', sound: false, moti: false }
+        settings: { autoSync: false, syncUrl: 'https://script.google.com/macros/s/synthetic-sync/exec', sound: false, moti: false }
       }));
     });
     const page = await context.newPage(), errors = [];
@@ -153,7 +150,7 @@ const path = require('node:path');
     await page.setViewportSize({ width: 380, height: 820 });
     await page.locator('.toast, .tapfx').evaluateAll(items => items.forEach(item => item.remove()));
     await page.waitForTimeout(300); // Let viewport reflow and button animations finish before visual QA.
-    await page.screenshot({ path: '/tmp/rvt-lifelog-mobile.png', animations: 'disabled' });
+    await page.screenshot({ path: require('node:os').tmpdir()+'/rvt-lifelog-mobile.png', animations: 'disabled' });
     assert.deepEqual(errors, []);
     console.log('PASS: life log start/end, reload recovery, step selection, untitled records, later edits, sync, timeline/CSV and 320/380/1280px layout');
   } finally {

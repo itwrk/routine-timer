@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const html=fs.readFileSync('index.html','utf8');
+const html=require('./helpers/app-source.cjs').readAppSource();
 const source=html.slice(html.indexOf('/* ============ API USAGE START ============ */'),html.indexOf('/* ============ API USAGE END ============ */'))+html.slice(html.indexOf('/* ============ OpenAI shared key ============ */'),html.indexOf('async function copyAiKey()'));
 function fixture(current='',legacy=''){
   const storage=new Map([['rvt_memory_openai_key_v1',legacy]]),nodes=new Map(),requests=[];

@@ -1,0 +1,486 @@
+/* Memorization screens and playback controls. */
+body.memory-active #memoFab {
+  display: none;
+}
+body.memory-reading {
+  position: fixed;
+  top: var(--mem-page-top, 0px);
+  left: 0;
+  right: 0;
+  overflow: hidden;
+}
+body.memory-reading #scr-memory { animation: none; }
+.mem-shell {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.mem-shell .card {
+  padding: 12px;
+}
+.mem-head,
+.mem-tools,
+.mem-player-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mem-head h2 {
+  margin: 0;
+  flex: 1;
+}
+.mem-shell button,
+.mem-shell summary {
+  white-space: nowrap;
+}
+.mem-shell .btn {
+  padding: 9px 11px;
+  font-size: calc(12px * var(--text-scale));
+  border-radius: 9px;
+}
+.mem-shell input,
+.mem-shell select,
+.mem-shell textarea {
+  max-width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  padding: 9px;
+}
+.mem-library {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.mem-library select {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+.mem-title {
+  width: 100%;
+  margin: 10px 0;
+  font-weight: 700;
+}
+.mem-help {
+  font-size: calc(11px * var(--text-scale));
+  line-height: 1.7;
+  color: var(--dim);
+  margin: 7px 0;
+}
+.mem-tools {
+  background: var(--card);
+  padding: 8px 0;
+}
+#memTools {
+  position: sticky;
+  top: 8px;
+  z-index: 8;
+}
+.mem-red-btn {
+  background: #ffe4e7 !important;
+  color: #99233d !important;
+}
+.mem-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  min-height: 320px;
+}
+.mem-editor {
+  position: relative;
+  padding: 16px;
+  min-height: max(320px, 48vh);
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: calc(16px * var(--text-scale));
+  line-height: 1.8;
+  cursor: text;
+}
+.mem-editor div,
+.mem-editor p {
+  margin: 0;
+  padding: 0;
+  min-height: 1.8em;
+}
+.mem-editor[data-empty="true"]:before {
+  content: attr(data-placeholder);
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  color: #929aa7;
+  pointer-events: none;
+  font-size: 0.9em;
+}
+.mem-stage:focus-within {
+  border-color: var(--cyan);
+}
+.mem-block-panel[hidden] {
+  display: none;
+}
+.mem-block-panel {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+}
+.mem-block-preview {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(13px * var(--text-scale));
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.mem-line-number {
+  color: var(--dim);
+  font-size: 11px;
+  min-width: 24px;
+}
+.mem-row {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  min-height: 36px;
+  border-bottom: 1px dashed #e9edf2;
+  padding: 5px 0;
+}
+.mem-row:last-child {
+  border-bottom: 0;
+}
+.mem-order {
+  display: flex;
+  flex-direction: row;
+  gap: 1px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 4;
+}
+.mem-order button {
+  border: 0;
+  background: var(--card2);
+  color: var(--dim);
+  border-radius: 5px;
+  font-size: 12px;
+  width: 32px;
+  height: 32px;
+}
+.mem-block {
+  min-height: 1.8em;
+}
+.mem-editor img {
+  max-width: 100%;
+  max-height: 520px;
+  height: auto;
+  display: block;
+  border-radius: 7px;
+  margin: 6px 0;
+}
+.mem-mark {
+  border-radius: 3px;
+  padding: 1px 0;
+  cursor: pointer;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.mem-mark[data-color="red"] {
+  background: #ffe5e8;
+  color: var(--mem-red-ink);
+}
+.mem-mark[data-color="green"] {
+  background: #d8f3df;
+  color: #176a43;
+}
+.mem-mark:after {
+  content: "○";
+  font-size: 0.8em;
+  margin-left: 2px;
+  color: #6e7481;
+}
+.mem-mark[data-checked="true"]:after {
+  content: "✓";
+  position: relative;
+  z-index: 6;
+  color: #142c3a;
+  background: white;
+  border: 1px solid #647b8d;
+  border-radius: 50%;
+  padding: 0 3px;
+  font-weight: 900;
+}
+.mem-sheet {
+  position: fixed;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  top: 54vh;
+  top: 54dvh;
+  bottom: 0;
+  background: var(--mem-sheet-tint);
+  border-top: 1px solid var(--mem-sheet-color);
+  pointer-events: none;
+}
+.mem-stage.mem-sheet-active .mem-mark[data-color="red"] {
+  color: transparent;
+}
+.mem-sheet-active .mem-mark[data-color="red"][data-mem-mask="visible"],
+.mem-sheet-active .mem-mark[data-color="red"][data-mem-mask="partial"] {
+  color: var(--mem-red-ink);
+}
+.mem-sheet-active .mem-mark[data-color="red"][data-mem-mask="partial"] .mem-red-ink[data-mem-mask="hidden"] {
+  color: transparent;
+}
+.mem-study-toolbar,
+.mem-study-sheet-toggle {
+  display: none;
+}
+.mem-shell.mem-reading {
+  --text-scale: 1;
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  max-width: none;
+  background: var(--bg);
+}
+.mem-reading > .card {
+  display: none;
+}
+.mem-reading > .mem-document {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+}
+.mem-reading .mem-document > :not(.mem-study-toolbar):not(.mem-stage):not(.mem-study-sheet-toggle):not(.mem-gap-panel) {
+  display: none !important;
+}
+.mem-reading .mem-study-toolbar {
+  position: relative;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.mem-study-title {
+  flex: 1;
+  min-width: 0;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mem-reading .mem-stage {
+  flex: 1;
+  min-height: 0;
+  isolation: auto;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y pinch-zoom;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+  padding: 18vh 16px 55vh;
+  padding: 18dvh 16px 55dvh;
+}
+.mem-reading .mem-editor {
+  max-width: 960px;
+  min-height: 50vh;
+  min-height: 50dvh;
+  margin: 0 auto;
+  padding: 22px 20px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 18px;
+  line-height: 2;
+  cursor: default;
+}
+.mem-reading .mem-study-sheet-toggle {
+  display: block;
+  position: fixed;
+  z-index: 9;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  right: max(14px, env(safe-area-inset-right));
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mem-sheet-color);
+  color: white;
+  box-shadow: 0 4px 18px var(--mem-sheet-shadow);
+}
+@media (max-width: 430px) {
+  .mem-study-title { flex-basis: 100%; }
+  .mem-reading .mem-study-toolbar { gap: 5px; }
+  .mem-reading .mem-stage { padding-left: 10px; padding-right: 10px; }
+  .mem-reading .mem-editor { padding: 18px 14px; font-size: 16px; }
+}
+.mem-player {
+  position: sticky;
+  bottom: 80px;
+  z-index: 9;
+  box-shadow: 0 3px 18px #182c4818;
+  margin-top: 10px;
+}
+.mem-shell:not(.mem-reading) .mem-player {
+  position: static;
+  bottom: auto;
+}
+.mem-player audio {
+  width: 100%;
+  height: 38px;
+  margin-top: 7px;
+}
+.mem-status {
+  font-size: calc(11px * var(--text-scale));
+  line-height: 1.7;
+  min-height: 20px;
+  margin-top: 6px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.mem-settings {
+  margin: 8px 0;
+}
+.mem-gap-panel {
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.mem-gap-head,.mem-gap-presets,.mem-gap-adjust {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mem-gap-head { margin-bottom: 8px; font-size: calc(12px * var(--text-scale)); }
+.mem-gap-head strong { flex: 1; }
+.mem-gap-presets { margin-bottom: 8px; }
+.mem-gap-presets button[aria-pressed="true"] { background: var(--purple); color: #fff; }
+.mem-gap-adjust label { display: flex; align-items: center; gap: 5px; font-size: calc(12px * var(--text-scale)); }
+.mem-gap-adjust input { width: 76px; min-width: 0; padding: 7px; font-size: 16px; }
+.mem-reading .mem-gap-panel {
+  flex-shrink: 0;
+  max-height: min(38dvh,260px);
+  overflow-y: auto;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 10px 12px;
+}
+.mem-settings h3 {
+  margin: 0;
+  padding: 7px 0;
+  font-size: calc(12px * var(--text-scale));
+  font-weight: 700;
+}
+.mem-notation summary {
+  padding: 7px 0;
+  cursor: pointer;
+  font-size: calc(12px * var(--text-scale));
+  font-weight: 700;
+}
+.mem-setting-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}
+.mem-setting-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: calc(11px * var(--text-scale));
+}
+.mem-setting-grid input,
+.mem-setting-grid select {
+  width: 100%;
+  min-width: 0;
+}
+.mem-setting-grid label[hidden] {
+  display: none;
+}
+.mem-setting-grid textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 88px;
+  font-size: calc(16px * var(--text-scale));
+  line-height: 1.6;
+  resize: vertical;
+}
+.mem-setting-grid .mem-wide {
+  grid-column: 1/-1;
+}
+.mem-notation textarea {
+  width: 100%;
+  min-height: 150px;
+  font-size: 16px;
+  line-height: 1.7;
+  margin: 6px 0;
+}
+.mem-save-state {
+  font-size: calc(10px * var(--text-scale));
+  color: var(--dim);
+}
+.mem-read-mode {
+  caret-color: transparent;
+}
+@media (min-width: 960px) {
+  .mem-shell {
+    max-width: 940px;
+  }
+  .mem-player {
+    bottom: 12px;
+  }
+  .mem-tools {
+    top: 0;
+  }
+  .mem-setting-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mem-setting-grid .mem-wide {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 430px) {
+  .tabbar button {
+    min-width: 0;
+    flex: 1 0 34px;
+    font-size: 8px;
+    padding-left: 1px;
+    padding-right: 1px;
+  }
+  .tabbar button .ti {
+    font-size: 18px;
+  }
+  .tabbar button[data-scr="scr-lifelog"] { flex-basis: 42px; }
+  .tabbar button[data-scr="scr-life"] { flex-basis: 50px; }
+  .mem-shell .btn {
+    padding: 9px 8px;
+  }
+  .mem-player {
+    bottom: 76px;
+  }
+  .mem-setting-grid input,
+  .mem-title {
+    font-size: 16px !important;
+  }
+}

@@ -2,7 +2,7 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 (async()=>{
-  const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fs.readFileSync(path.join(__dirname,'..','index.html')))});
+  const server=http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port,engine=process.env.RVT_BROWSER==='webkit'?webkit:chromium;
   let browser;
@@ -10,7 +10,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
     browser=await engine.launch({executablePath:process.env.RVT_BROWSER_PATH||(process.platform==='darwin'&&engine===chromium?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined),headless:true});
     for(const width of [380,1200]){
       const context=await browser.newContext({viewport:{width,height:840},isMobile:width<960,hasTouch:width<960});
-      await context.addInitScript(()=>{if(!localStorage.getItem('rvt_v1'))localStorage.setItem('rvt_v1',JSON.stringify({settings:{autoSync:false,syncUrl:'https://sync.invalid',sound:false}}))});
+      await context.addInitScript(()=>{if(!localStorage.getItem('rvt_v1'))localStorage.setItem('rvt_v1',JSON.stringify({settings:{autoSync:false,syncUrl:'https://script.google.com/macros/s/synthetic-sync/exec',sound:false}}))});
       const page=await context.newPage(),errors=[],requests=[];page.on('pageerror',e=>errors.push(e.message));
       await page.route('**/*',route=>{
         const url=route.request().url();if(url.startsWith(origin))return route.continue();
@@ -37,7 +37,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
       assert((await page.locator('#apiUsageBreakdown').innerText()).includes('10件（うち2件は使用量を推定）'));
       const box=await page.locator('#apiUsagePanel').boundingBox();assert(box.x>=0&&box.x+box.width<=width+1);
       assert.equal(await page.locator('#apiUsagePanel').evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
-      await page.locator('#apiUsagePanel').screenshot({path:'/private/tmp/rvt-api-usage-'+(process.env.RVT_BROWSER||'chromium')+'-'+width+'.png'});
+      await page.locator('#apiUsagePanel').screenshot({path:require('node:os').tmpdir()+'/rvt-api-usage-'+(process.env.RVT_BROWSER||'chromium')+'-'+width+'.png'});
       await page.reload();await page.locator('[data-scr="scr-set"]').first().click();
       assert.equal(await page.locator('#apiUsageTotal').innerText(),'約 $0.0047 USD');assert.equal(requests.length,2,'rendering history never requests billing APIs');
       await page.locator('#apiUsageMonth').selectOption('2026-01');assert.equal(await page.locator('#apiUsageTotal').innerText(),'約 $1.2500 USD');

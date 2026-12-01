@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const html=fs.readFileSync('index.html','utf8');
+const html=require('./helpers/app-source.cjs').readAppSource();
 const source=html.slice(html.indexOf('/* ============ AI comments on saved records ============ */'),html.indexOf('/* ============ UI helpers ============ */'));
 function element(){return {children:[],attributes:{},textContent:'',set innerHTML(value){this.children=[]},append(...items){this.children.push(...items)},appendChild(item){this.children.push(item)},setAttribute(key,value){this.attributes[key]=value}};}
 const nodes=Object.fromEntries(['aiCommentGenerate','aiCommentStatus','aiCommentResult'].map(id=>[id,element()]));

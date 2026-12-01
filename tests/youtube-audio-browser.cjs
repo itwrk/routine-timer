@@ -2,7 +2,7 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 (async()=>{
-  const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fs.readFileSync(path.join(__dirname,'..','index.html')))});
+  const server=http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port,engine=process.env.RVT_BROWSER==='webkit'?webkit:chromium;
   const executablePath=process.env.RVT_BROWSER_PATH||(process.platform==='darwin'&&engine===chromium?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined);
@@ -12,7 +12,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
     for(const width of [380,1200]){
       const context=await browser.newContext({viewport:{width,height:840},isMobile:width<960,hasTouch:width<960});
       await context.addInitScript(()=>{
-        if(!localStorage.getItem('rvt_v1'))localStorage.setItem('rvt_v1',JSON.stringify({routines:[{id:'qa',name:'確認用ルーチン',emoji:'🌅',steps:[{id:'step-a',name:'水を飲む',sec:600,texts:['一歩進めた！']},{id:'step-b',name:'歯みがき',sec:180,texts:[]}]}],hitokoto:[],settings:{autoSync:false,syncUrl:'https://sync.invalid',sound:false,calLog:'off',moti:true}}));
+        if(!localStorage.getItem('rvt_v1'))localStorage.setItem('rvt_v1',JSON.stringify({routines:[{id:'qa',name:'確認用ルーチン',emoji:'🌅',steps:[{id:'step-a',name:'水を飲む',sec:600,texts:['一歩進めた！']},{id:'step-b',name:'歯みがき',sec:180,texts:[]}]}],hitokoto:[],settings:{autoSync:false,syncUrl:'https://script.google.com/macros/s/synthetic-sync/exec',sound:false,calLog:'off',moti:true}}));
       });
       const page=await context.newPage(),errors=[],requests=[];
       page.on('pageerror',e=>errors.push(e.message));
@@ -52,7 +52,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
       assert.equal(await page.locator('#youTubeAudioRebuild').isDisabled(),false);
       const overflow=await page.evaluate(()=>[...document.querySelectorAll('#youTubeAudioTools button,#youTubeAudioTools select')].filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.id));
       assert.deepEqual(overflow,[],'new controls must fit at '+width+'px');
-      await page.locator('#youTubeAudioTools').screenshot({path:'/private/tmp/rvt-youtube-'+process.env.RVT_BROWSER+'-'+width+'.png'});
+      await page.locator('#youTubeAudioTools').screenshot({path:require('node:os').tmpdir()+'/rvt-youtube-'+process.env.RVT_BROWSER+'-'+width+'.png'});
       // Ready/pause/mute/stop controls all cancel the new playback source.
       await page.evaluate(()=>startRun('qa',{paused:true}));await page.locator('#btnPause').click();
       await page.waitForFunction(()=>!!timerVoiceState.source);await page.locator('#btnPause').click();

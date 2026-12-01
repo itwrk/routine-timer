@@ -1,20 +1,17 @@
 // Optional browser regression suite: NODE_PATH=<temporary playwright install>/node_modules node tests/memory-browser.cjs
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const nodePath = require('node:path');
 (async () => {
-  const server = http.createServer((req, res) => {
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.end(fs.readFileSync(nodePath.join(__dirname, '..', 'index.html')));
-  });
+  const server = http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   const chrome =
     process.env.RVT_CHROME_PATH ||
     (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined);
-  const browser = await chromium.launch({ executablePath: chrome, headless: true });
+  const browser = await (process.env.RVT_BROWSER === 'webkit' ? webkit : chromium).launch({ executablePath: process.env.RVT_BROWSER_PATH || (process.env.RVT_BROWSER === 'webkit' ? undefined : chrome), headless: true });
   const context = await browser.newContext({
     viewport: { width: 380, height: 820 },
     deviceScaleFactor: 1,
@@ -25,7 +22,7 @@ const nodePath = require('node:path');
     if (!localStorage.getItem('rvt_v1'))
       localStorage.setItem(
         'rvt_v1',
-        JSON.stringify({ settings: { autoSync: false, syncUrl: 'https://sync.invalid', sound: false } })
+        JSON.stringify({ settings: { autoSync: false, syncUrl: 'https://script.google.com/macros/s/synthetic-sync/exec', sound: false } })
       );
   });
   const page = await context.newPage();
@@ -442,7 +439,7 @@ const nodePath = require('node:path');
   assert.equal(await page.locator('#memApiKey').inputValue(), 'synthetic-memory-test-key');
   assert((await page.evaluate(() => memoryStore('clips', 'getAll'))).length >= 2);
   await page.locator('#memNotationPanel').evaluate((e) => (e.open = false));
-  await page.screenshot({ path: '/tmp/rvt-memory-work/memory-mobile-qa.png', fullPage: true });
+  await page.screenshot({ path: require('node:os').tmpdir()+'/rvt-memory-mobile-qa.png', fullPage: true });
   const overflow = await page.evaluate(() => ({
     body: document.documentElement.scrollWidth,
     screen: innerWidth,

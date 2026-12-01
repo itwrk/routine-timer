@@ -1,8 +1,8 @@
 const fs = require('node:fs'),
   vm = require('node:vm'),
   assert = require('node:assert/strict');
-const html = fs.readFileSync('index.html', 'utf8');
-const source = html.slice(html.indexOf('/* ============ API USAGE START ============ */'),html.indexOf('/* ============ API USAGE END ============ */')) + html.slice(
+const html = require('./helpers/app-source.cjs').readAppSource();
+const source = html.slice(html.indexOf('/* ============ SECURITY START ============ */'),html.indexOf('/* ============ SECURITY END ============ */')) + html.slice(html.indexOf('/* ============ API USAGE START ============ */'),html.indexOf('/* ============ API USAGE END ============ */')) + html.slice(
   html.indexOf('/* ============ ☁️ 端末間同期 (GAS) ============ */'),
   html.indexOf('/* ============ 📓 Notionタスク表示')
 );
@@ -51,7 +51,7 @@ function fixture() {
     routines: [{ id: 'synthetic-seed', steps: [] }],
     habits: [],
     settings: {
-      syncUrl: 'https://sync.invalid',
+      syncUrl: 'https://script.google.com/macros/s/synthetic-sync/exec',
       syncKey: 'synthetic-key',
       autoSync: false,
       apiKey: 'synthetic-device-key',
@@ -65,6 +65,7 @@ function fixture() {
     toasts = [];
   const ctx = {
     D: local,
+    URL,
     KEY: 'test_sync',
     document: { getElementById: (id) => (id === 'syncStatus' ? status : null) },
     setTimeout(fn, ms) {

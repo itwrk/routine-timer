@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const html=fs.readFileSync('index.html','utf8'),source=html.slice(html.indexOf('/* ============ MEMORY START ============ */'),html.indexOf('/* ============ MEMORY END ============ */')).replace(/\bmemoryInitEvents\(\);\s*$/,'');
+const html=require('./helpers/app-source.cjs').readAppSource(),source=html.slice(html.indexOf('/* ============ MEMORY START ============ */'),html.indexOf('/* ============ MEMORY END ============ */')).replace(/^memoryInitEvents\(\);[ \t]*$/m,'');
 function fixture(){
   const events=[],spoken=[],timers=new Map(),requests=[],sources=[];let timerId=0;
   const audio={paused:true,currentTime:0,pause(){this.paused=true},getAttribute(){return null}};

@@ -2,13 +2,13 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { webcrypto } = require('node:crypto');
-const html = fs.readFileSync('index.html', 'utf8');
-const source = html.slice(html.indexOf('/* ============ API USAGE START ============ */'),html.indexOf('/* ============ API USAGE END ============ */')) + html
+const html = require('./helpers/app-source.cjs').readAppSource();
+const source = html.slice(html.indexOf('/* ============ SECURITY START ============ */'),html.indexOf('/* ============ SECURITY END ============ */')) + html.slice(html.indexOf('/* ============ API USAGE START ============ */'),html.indexOf('/* ============ API USAGE END ============ */')) + html
   .slice(
     html.indexOf('/* ============ MEMORY START ============ */'),
     html.indexOf('/* ============ MEMORY END ============ */')
   )
-  .replace(/\bmemoryInitEvents\(\);\s*$/, '');
+  .replace(/^memoryInitEvents\(\);[ \t]*$/m, '');
 const prefs = {
   speed: 1,
   fixed: false,
@@ -21,6 +21,7 @@ const prefs = {
 const storage = new Map();
 const ctx = {
   Blob,
+  URL,
   TextEncoder,
   DataView,
   Uint8Array,

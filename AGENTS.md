@@ -2,7 +2,7 @@
 
 ## プロジェクト概要
 Hal個人用のルーチン実行支援アプリ。「タイマー × 二重音声読み上げ × 派手な報酬演出（ADHD向けドーパミン設計）× 進捗ゲーミフィケーション」。
-単一HTMLファイル（index.html）で完結し、GitHub Pagesで配信。スマホ(iPhone Safari)とMacの両方で使用。
+機能別のJavaScript・CSS・HTMLで開発し、依存なしのNodeビルドでGitHub Pagesへ配信。スマホ(iPhone Safari)とMacの両方で使用。
 
 - **本番URL**: https://itwrk.github.io/routine-timer/
 - **リポジトリ**: itwrk/routine-timer（public）
@@ -15,23 +15,28 @@ Hal個人用のルーチン実行支援アプリ。「タイマー × 二重音�
 3. `PRESET_SYNC` の `url`（GASウェブアプリURL）は埋め込んでOK（秘密情報ではない）
 4. `prompt()` / `confirm()` / `alert()` は使用禁止。アプリ内ビューアでブロックされる。
    確認は既存の `twoTap()`（2度押し確認）、入力はインラインフォームで行う
-5. 単一HTMLファイル構成を維持（外部JS/CSSファイルに分割しない）
+5. ソースは `src/` の機能別ファイルで管理する。`index.html` と `assets/app.js` / `app.css` は生成物なので直接編集しない。HTMLイベント属性・eval・外部CDNスクリプトは禁止
 
 ## 作業フロー
 1. 作業開始時にまず `git pull`（ブラウザ経由やCodex.ai経由の更新と食い違うことがあるため）
-2. index.html を編集
-3. 動作確認（可能なら。少なくとも `node -e "new Function(スクリプト部)"` 相当の構文チェック）
+2. `src/` 内の該当機能・HTML・CSSを編集し、`npm run build`
+3. `npm run check`、`npm test`、変更対象のブラウザテストを実行する。構造・セキュリティ変更では `npm run test:browser` も実行する
 4. 変更を検証したら、今回の作業に関係するファイルだけを commit → push まで毎回実行する。Hal の明示指示により、通常の push の都度確認は不要（main への push が GitHub Pages 公開につながることも含む）。変更がなければ空コミットは作らない。
 5. 反映は1〜2分後。https://itwrk.github.io/routine-timer/
 
 ## ファイル構成
-- `index.html` — アプリ本体（すべてここ）
-- `assets/bgm/` — 暗記用の同梱CC0音源（MP3）。出典・ライセンス・変換内容は `CREDITS.md` に記録する。JS/CSSは引き続きindex.html内に置く
+- `src/index.html` — 画面HTML
+- `src/core/` / `src/features/` — 機能別JavaScript（共有スコープ・初期化順は維持）
+- `src/styles/` — CSS
+- `src/manifest.json` — ビルド順
+- `scripts/` — Node標準ライブラリのビルド・検査
+- `index.html` / `assets/app.js` / `assets/app.css` — 公開用生成物（ソースと同時にコミット）
+- `assets/bgm/` — 暗記用の同梱CC0音源（MP3）。出典・ライセンス・変換内容は `CREDITS.md` に記録する。ソースのJS/CSSはsrc内に置く
 - `.nojekyll` — Pages用（空ファイル。削除禁止）
-- `deploy.command` — Downloadsの最新index*.htmlをコピーしてcommit/pushするスクリプト
+- `deploy.command` — 検査後、コミット済み変更をpushする補助コマンド（未コミット時は停止）
 - `.DS_Store` — Macのゴミ。無視してよい（.gitignore追加も可）
 
-## アーキテクチャ（index.html内）
+## アーキテクチャ
 - **データ**: localStorage キー `rvt_v1`。構造は `D = {routines, hitokoto, logs, xp, badges, combo, settings, updatedAt}`
   - routine: `{id, name, emoji, lastRun, steps:[{id, name, emoji, sec, memo, texts[], sharedId?}]}`
   - 新プロパティ追加時は `Object.assign` でデフォルト補完（既存データとの後方互換を維持）
@@ -76,15 +81,15 @@ Hal個人用のルーチン実行支援アプリ。「タイマー × 二重音�
 - [ ] スマホ幅(~380px)でボタン文字が折り返さない
 
 ## Mac / Codex Cloud 共通の開発ルール
-- 正本は GitHub の itwrk/routine-timer。公開元は main のルート。
+- 正本は GitHub の itwrk/routine-timer。mainをGitHub Actionsで検査し、成功後にindex.html・assets・.nojekyllだけをPagesへ公開する。
 - Cloud は Linux 環境。上記の Mac ローカルパスや deploy.command は使用しない。
-- 単一 HTML のため npm install やビルド工程は不要。プレビューは python3 -m http.server 8000 などで行う。
+- Node 24 LTSを使用。`npm ci --ignore-scripts` → `npm run build` → `npm run check` → `npm test`。プレビューは `npm run dev`。Pythonは不要。
 - Mac と Cloud の未コミット変更は自動同期されない。作業完了時・引き継ぎ前に変更をコミットして push し、GitHub に保存する。通常の push は都度確認不要。
 - Cloud の機能修正は作業ブランチで行い、Pull Request で差分を確認する。main へのマージは公開につながるため、Hal の承認を得る。
 - Mac で再開時は未コミット変更を確認し、変更がない場合のみ git pull --ff-only。変更や分岐がある場合は停止して状況を報告し、強制リセットや上書きをしない。
 - 同じ機能を Mac と Cloud で同時に編集しない。別作業は別ブランチにする。
 - 合言葉・APIキー・端末の localStorage データをリポジトリやCloudのテストデータへ保存しない。
-- 構文チェック例: node -e 'const h=require("fs").readFileSync("index.html","utf8"); for(const m of h.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) if(m[1].trim()) new Function(m[1]); console.log("syntax OK")'
+- 詳細はREADME.mdとSECURITY.md。ブラウザ向けnpm依存は追加しない。接続情報と実データをテストへ使わない。
 
 ## push の実行と検証
 - 作業開始時は git status と現在の branch / upstream を確認し、未コミット変更がない場合のみ git pull --ff-only。

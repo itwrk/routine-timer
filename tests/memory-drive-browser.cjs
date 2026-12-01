@@ -1,10 +1,10 @@
 // NODE_PATH=<external playwright installation>/node_modules node tests/memory-drive-browser.cjs
-const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http');
+const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http');
 (async()=>{
-  const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fs.readFileSync('index.html'));});
+  const server=http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const origin='http://127.0.0.1:'+server.address().port;
-  const browser=await chromium.launch({executablePath:process.env.RVT_CHROME_PATH||(process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined),headless:true});
+  const browser=await (process.env.RVT_BROWSER === 'webkit' ? webkit : chromium).launch({executablePath: process.env.RVT_BROWSER_PATH || (process.env.RVT_BROWSER === 'webkit' ? undefined : process.env.RVT_CHROME_PATH||(process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined)),headless:true});
   try{
     const context=await browser.newContext({viewport:{width:380,height:820},isMobile:true,hasTouch:true});
     await context.addInitScript(()=>{
@@ -60,14 +60,14 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
     await page.evaluate(async()=>{memoryPrefs.loop='off';memoryPrefs.gap=0;memoryPrefs.fixed=false;memorySavePrefs();memoryRenderSettings();memoryInvalidateAudio();await memoryPrepareAudio();});
     await page.locator('.mem-audio-options').scrollIntoViewIfNeeded();
     await page.waitForTimeout(2200);
-    await page.locator('.mem-audio-options').screenshot({path:'/tmp/rvt-memory-audio-options.png'});
+    await page.locator('.mem-audio-options').screenshot({path:require('node:os').tmpdir()+'/rvt-memory-audio-options.png'});
     await page.locator('#memSettings').evaluate(e=>e.open=true);await page.locator('#memApiKey').fill('replacement-common-key');await page.locator('#memApiKey').dispatchEvent('change');
     assert.equal(await page.evaluate(()=>D.settings.apiKey),'replacement-common-key');assert.equal(await page.locator('#setApiKey').inputValue(),'replacement-common-key');
     const count=requests.length;
     await page.evaluate(()=>D.settings.syncUrl='https://example.com/untrusted');assert.equal(await page.evaluate(()=>memorySaveAudioToDrive()),false);assert.equal(requests.length,count);
     assert.deepEqual(errors,[]);
     await page.locator('#memSettings').evaluate(e=>e.open=false);await page.locator('.mem-audio-options').scrollIntoViewIfNeeded();
-    await page.screenshot({path:'/tmp/rvt-memory-drive-mobile.png'});
+    await page.screenshot({path:require('node:os').tmpdir()+'/rvt-memory-drive-mobile.png'});
     console.log('PASS: migration, visible model/voice/engine selection, automatic archive, mobile layout, uncertain upload recovery, natural WAV, failure keeps clips, shared key fields, no credential forwarding to untrusted URLs');
   }finally{await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1});

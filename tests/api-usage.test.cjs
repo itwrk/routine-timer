@@ -1,9 +1,9 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const html=fs.readFileSync('index.html','utf8');
+const html=require('./helpers/app-source.cjs').readAppSource();
 const section=(start,end)=>html.slice(html.indexOf(start),html.indexOf(end));
 const usage=section('/* ============ API USAGE START ============ */','/* ============ API USAGE END ============ */');
 const ai=section('/* ============ OpenAI shared key ============ */','async function copyAiKey()');
-const memory=section('/* ============ MEMORY START ============ */','/* ============ MEMORY END ============ */').replace(/\bmemoryInitEvents\(\);\s*$/,'');
+const memory=section('/* ============ MEMORY START ============ */','/* ============ MEMORY END ============ */').replace(/^memoryInitEvents\(\);[ \t]*$/m,'');
 const merge=section('function mergeMealCollections(local,remote)','function mealWaitRemainMs()');
 function fixture(){
   const storage=new Map(),requests=[],nodes=new Map();let failStorage=false;

@@ -2,13 +2,7 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 (async()=>{
-  const root=path.join(__dirname,'..'),server=http.createServer((req,res)=>{
-    const url=new URL(req.url,'http://localhost');
-    if(/^\/assets\/bgm\/[a-z-]+\.mp3$/.test(url.pathname)){
-      const file=path.join(root,url.pathname);res.setHeader('Content-Type','audio/mpeg');res.end(fs.readFileSync(file));return;
-    }
-    res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fs.readFileSync(path.join(root,'index.html')));
-  });
+  const server=http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const origin='http://127.0.0.1:'+server.address().port,engine=process.env.RVT_BROWSER==='webkit'?webkit:chromium;
   let browser;
@@ -16,7 +10,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
     browser=await engine.launch({executablePath:process.env.RVT_BROWSER_PATH||(process.platform==='darwin'&&engine===chromium?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined),headless:true});
     for(const width of [380,1200]){
       const context=await browser.newContext({viewport:{width,height:840},isMobile:width<960,hasTouch:width<960});
-      await context.addInitScript(()=>{if(!localStorage.getItem('rvt_v1'))localStorage.setItem('rvt_v1',JSON.stringify({settings:{autoSync:false,syncUrl:'https://sync.invalid',sound:false}}))});
+      await context.addInitScript(()=>{if(!localStorage.getItem('rvt_v1'))localStorage.setItem('rvt_v1',JSON.stringify({settings:{autoSync:false,syncUrl:'https://script.google.com/macros/s/synthetic-sync/exec',sound:false}}))});
       const page=await context.newPage(),errors=[],assets=[],apis=[];page.on('pageerror',e=>errors.push(e.message));
       await page.route('**/*',route=>{const url=route.request().url();if(url.startsWith(origin)){if(url.includes('/assets/bgm/'))assets.push(url);return route.continue()}if(url.includes('api.openai.com'))apis.push(url);return route.abort()});
       await page.goto(origin);await page.locator('[data-scr="scr-memory"]').click();await page.waitForFunction(()=>memoryState.ready);
@@ -52,7 +46,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
       await page.locator('#memStudyGap').click();assert.equal(await page.locator('#memStudyBgmPanel').isVisible(),false);assert.equal(await page.locator('#memStudyGapPanel').isVisible(),true);
       await page.locator('#memStudyBgm').click();assert.equal(await page.locator('#memStudyGapPanel').isVisible(),false);
       const overflow=await page.evaluate(()=>[...document.querySelectorAll('#memStudyBgmPanel button,#memStudyBgmPanel select')].filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.textContent));assert.deepEqual(overflow,[]);
-      await page.locator('#memStudyBgmPanel').screenshot({path:'/private/tmp/rvt-memory-bgm-'+(process.env.RVT_BROWSER||'chromium')+'-'+width+'.png'});
+      await page.locator('#memStudyBgmPanel').screenshot({path:require('node:os').tmpdir()+'/rvt-memory-bgm-'+(process.env.RVT_BROWSER||'chromium')+'-'+width+'.png'});
       await page.evaluate(()=>memoryStop());const downloaded=assets.length;
       await page.reload();await page.locator('[data-scr="scr-memory"]').click();await page.waitForFunction(()=>memoryState.ready);
       assert.equal(await page.evaluate(()=>memoryState.bgm.requested),false);assert.equal(await page.evaluate(()=>memoryState.bgm.source),null);assert.equal(assets.length,downloaded,'reload never autoplays or downloads BGM');

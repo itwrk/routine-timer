@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const html=fs.readFileSync('index.html','utf8');
+const html=require('./helpers/app-source.cjs').readAppSource();
 const source=html.slice(html.indexOf('/* ============ audio session ============ */'),html.indexOf('/* ============ confetti ============ */'));
 function fixture(){
   const spoken=[],timers=new Map(),notices=[];let id=0,cancels=0,ends=0;

@@ -1,0 +1,21 @@
+{
+  "name": "routine-voice-timer",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Personal routine timer with local-first storage, speech and memorization",
+  "engines": {
+    "node": "^24.0.0 || ^26.0.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node scripts/test.mjs unit",
+    "test:browser": "node scripts/test.mjs browser",
+    "test:all": "npm run check && npm test && npm run test:browser",
+    "dev": "node scripts/serve.mjs",
+    "audit": "npm audit --audit-level=high"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}
