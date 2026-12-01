@@ -46,7 +46,7 @@ function rvtSyncFromHash(hash,settings){
 /* Source: src/core/data.js */
 /* ============ data ============ */
 const KEY='rvt_v1',ACTIVE_STOPWATCH_KEY=KEY+'_activeStopwatch';
-const uid=()=>Math.random().toString(36).slice(2,9);
+const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
 function stableHash(text){let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619);}return(h>>>0).toString(36);}
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 const HABIT_TIME_PRESETS=[
@@ -6643,7 +6643,8 @@ function memoryParseNotation(text) {
     .map((line) => {
       const runs = [];
       let i = 0,
-        plain = '';
+        plain = '',
+        skipImageUntil = 0;
       const flush = () => {
         if (plain) {
           runs.push({ text: plain, color: '', checked: false });
@@ -6656,14 +6657,23 @@ function memoryParseNotation(text) {
           i += 2;
           continue;
         }
-        const image = line
-          .slice(i)
-          .match(/^!\[((?:\\.|[^\]])*)\]\((data:image\/(?:png|jpeg|gif|webp);base64,[a-z\d+/=]+)\)/i);
-        if (image) {
-          flush();
-          runs.push({ image: image[2], alt: image[1].replace(/\\(.)/g, '$1') });
-          i += image[0].length;
-          continue;
+        if (i >= skipImageUntil && line.startsWith('![', i)) {
+          // Scan alt text once. Nested openers before this same closing bracket cannot
+          // match a different suffix, so a failed candidate must not rescan that range.
+          let close = i + 2;
+          for (; close < line.length; close++) {
+            if (line[close] === '\\') { close++;continue; }
+            if (line[close] === ']') break;
+          }
+          const image = close < line.length && line.slice(close + 1)
+            .match(/^\((data:image\/(?:png|jpeg|gif|webp);base64,[a-z\d+/=]+)\)/i);
+          if (image) {
+            flush();
+            runs.push({ image: image[1], alt: line.slice(i + 2, close).replace(/\\(.)/g, '$1') });
+            i = close + 1 + image[0].length;
+            continue;
+          }
+          skipImageUntil = close + 1;
         }
         const start = line[i],
           end = start === '《' ? '》' : start === '【' ? '】' : '';
@@ -7518,14 +7528,12 @@ function memoryParseImport(text, name = '取り込みノート') {
   if (!matches.length)
     return { notes: [{ title: name.replace(/\.(txt|json)$/i, ''), html: memoryParseNotation(clean) }] };
   return {
-    notes: matches.map((m, i) => ({
-      title: JSON.parse(m[1]),
-      html: memoryParseNotation(
-        clean
-          .slice(m.index + m[0].length, i + 1 < matches.length ? matches[i + 1].index : clean.length)
-          .replace(i + 1 < matches.length ? /\n\n$/ : /$(?!)/, '')
-      )
-    }))
+    notes: matches.map((m, i) => {
+      let body=clean.slice(m.index+m[0].length,i+1<matches.length?matches[i+1].index:clean.length);
+      // Export inserts exactly two separator newlines. Keep the final note's own trailing lines.
+      if(i+1<matches.length&&body.endsWith('\n\n'))body=body.slice(0,-2);
+      return {title:JSON.parse(m[1]),html:memoryParseNotation(body)};
+    })
   };
 }
 async function memoryImport(input) {

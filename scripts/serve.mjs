@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { open, realpath } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import { extname, resolve, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,6 +14,7 @@ const mimeTypes = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon'
 };
 const server = createServer(async (request, response) => {
+  let handle;
   try {
     if (!['GET', 'HEAD'].includes(request.method)) {
       response.writeHead(405, { Allow: 'GET, HEAD' }).end(); return;
@@ -25,14 +27,20 @@ const server = createServer(async (request, response) => {
       response.writeHead(404).end(); return;
     }
     const file = await realpath(resolve(root, '.' + pathname));
-    if (!file.startsWith(root + sep) || !(await stat(file)).isFile()) {
+    if (!file.startsWith(root + sep)) {
       response.writeHead(404).end(); return;
     }
     const local = relative(root, file).split(sep).join('/');
     if ((local !== 'index.html' && !local.startsWith('assets/') && !local.startsWith('src/styles/')) || local.split('/').some(part => part.startsWith('.'))) {
       response.writeHead(404).end(); return;
     }
-    const content = await readFile(file);
+    // Validate and read the same open descriptor. Do not stat a path and then
+    // reopen it; another process could replace it between those operations.
+    handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+    if (!(await handle.stat()).isFile()) {
+      response.writeHead(404).end(); return;
+    }
+    const content = await handle.readFile();
     response.writeHead(200, {
       'Content-Type': mimeTypes[extname(file)] || 'application/octet-stream',
       'Content-Length': content.byteLength,
@@ -43,6 +51,8 @@ const server = createServer(async (request, response) => {
     response.end(request.method === 'HEAD' ? undefined : content);
   } catch {
     response.writeHead(404).end();
+  } finally {
+    await handle?.close();
   }
 });
 server.listen(port, '127.0.0.1', () => console.log(`Routine timer: http://127.0.0.1:${port}/routine-timer/ (Ctrl+C to stop)`));

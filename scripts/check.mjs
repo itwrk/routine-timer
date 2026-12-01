@@ -12,7 +12,7 @@ const walk = directory => readdirSync(resolve(root, directory), { withFileTypes:
 assert(existsSync(resolve(root, '.nojekyll')), '.nojekyll must remain present');
 assert(!/<style\b/i.test(html), 'Keep styles in external CSS files');
 const linkedScripts = [];
-for (const [tag, attributes, code] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+for (const [tag, attributes, code] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)) {
   const src = attributes.match(/\bsrc=["']([^"']+)["']/i)?.[1];
   assert(src && !code.trim(), 'Only external scripts are allowed');
   assert(!/^(?:[a-z]+:|\/\/)/i.test(src), 'Runtime scripts must be hosted with this app');

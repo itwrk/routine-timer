@@ -22,7 +22,7 @@ Hal個人用のルーチン実行支援アプリ。「タイマー × 二重音�
 2. `src/` 内の該当機能・HTML・CSSを編集し、`npm run build`
 3. `npm run check`、`npm test`、変更対象のブラウザテストを実行する。構造・セキュリティ変更では `npm run test:browser` も実行する
 4. 変更を検証したら、今回の作業に関係するファイルだけを commit → push まで毎回実行する。Hal の明示指示により、通常の push の都度確認は不要（main への push が GitHub Pages 公開につながることも含む）。変更がなければ空コミットは作らない。
-5. 反映は1〜2分後。https://itwrk.github.io/routine-timer/
+5. GitHub上の検査完了後に公開。反映まで数分かかるため、Actionsと本番URLの結果まで確認する。https://itwrk.github.io/routine-timer/
 
 ## ファイル構成
 - `src/index.html` — 画面HTML

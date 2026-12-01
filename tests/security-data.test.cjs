@@ -91,4 +91,25 @@ const input = { files: [{ text: JSON.stringify(hostile) }], value: 'selected' };
 ctx.restoreAll(input);
 assert.equal(ctx.D, local);
 assert.equal(input.value, '');
-console.log('PASS: destination allowlist, credential-free export, device-local restore, recovery preservation, setup-link protection and atomic restore');
+// Incomplete image notation must finish promptly even with long runs of escapes.
+const notationContext={esc:value=>String(value).replace(/[&<>"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[char]))};
+vm.createContext(notationContext);
+for(const [start,end] of [
+  ['function memorySafeImage(src) {','function memoryInlineRuns('],
+  ['function memoryInlineHTML(runs) {','function memorySanitize('],
+  ['function memoryParseNotation(text) {','function memoryToNotation('],
+  ['function memoryParseImport(text,','async function memoryImport(']
+])vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),notationContext);
+notationContext.malformedImage='!['+'\\'.repeat(4096)+'x';
+const parsedMalformed=vm.runInContext('memoryParseNotation(malformedImage)',notationContext,{timeout:1000});
+assert.equal(parsedMalformed,'<div>!['+'\\'.repeat(2048)+'x</div>');
+for(const suffix of ['','](invalid-image)']){
+  notationContext.nestedOpeners='!['.repeat(20000)+suffix;
+  assert.equal(vm.runInContext('memoryParseNotation(nestedOpeners)',notationContext,{timeout:1000}),'<div>'+notationContext.nestedOpeners+'</div>');
+}
+const escapedImage=String.raw`![slash\\and\]bracket](data:image/png;base64,AA==)`;
+assert.equal(notationContext.memoryParseNotation(escapedImage),'<div><img src="data:image/png;base64,AA==" alt="slash\\and]bracket"></div>');
+const imported=notationContext.memoryParseImport('# RVT暗記ノート "one"\nfirst\n\n# RVT暗記ノート "two"\nlast\n\n');
+assert.equal(imported.notes[0].html,'<div>first</div>');
+assert.equal(imported.notes[1].html,'<div>last</div><div></div><div></div>','only export separators may be removed; final blank lines are content');
+console.log('PASS: destination allowlist, credential-free export, device-local restore, recovery preservation, setup-link protection, atomic restore and bounded image-notation parsing');
