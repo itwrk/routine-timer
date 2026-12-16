@@ -716,7 +716,7 @@
       <h2>🔊 音声設定</h2>
       <div class="field"><label><input type="checkbox" id="setYouTubeAudio" data-action-change="setYouTubeAudio-38f2830b" style="width:auto;margin-right:6px">YouTubeと併用（保存音声）</label></div>
       <div id="youTubeAudioTools" hidden>
-        <p class="muted">端末読み上げを使わず、保存音声をYouTubeに重ねて鳴らします。まずこのiPhoneで音声を準備してください。未保存の案内は画面だけで知らせます。</p>
+        <p class="muted">YouTubeに重ねて保存音声を流せます。タイマーで「保存音声で実行」を選ぶか、選択済みのまま再生すると、今回のルーチンの未保存分を自動生成します（有料）。</p>
         <div class="field"><label for="youTubeAudioRoutine">音声を準備するルーチン</label><select id="youTubeAudioRoutine" data-action-change="refreshYouTubeAudio-1f0729c9"></select></div>
         <p class="muted" id="youTubeAudioStatus" role="status" aria-live="polite"></p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
@@ -725,7 +725,7 @@
           <button class="btn btn-g btn-sm" type="button" id="youTubeAudioCancel" data-action-click="cancelYouTubeAudio-b0118deb" hidden style="white-space:nowrap">生成を中止</button>
         </div>
         <p class="muted">AI生成音声（Marin）。準備時は共通OpenAIキーを使い、未保存の文章をOpenAIへ送信します。生成料金が発生します。保存済みの音声は再利用し、再生は追加消費なし。音声は端末ごとに準備してください。</p>
-        <p class="muted">日本語の新しい案内を使うには、対象ルーチンを選んで「音声を準備」を押してください。「音声を作り直す」は対象ルーチンと共通案内を再生成します（生成料金が発生）。名前が抜ける・無音・読み違いがある場合に使えます。</p>
+        <p class="muted">「音声を準備」でルーチンやテスト再生などの共通案内を事前に保存できます。「音声を作り直す」は対象ルーチンと共通案内を再生成します（生成料金が発生）。名前が抜ける・無音・読み違いがある場合に使えます。</p>
         <p class="muted">YouTubeを流し、下の「テスト再生」で確認してください。iPhoneの消音モードは解除し、タイマーの画面を表示して使ってください。同時再生はiOSの動作に左右されます。YouTubeの自動再開は操作できません。</p>
       </div>
       <div class="field"><label>読み上げ速度</label><input type="number" id="setRate" min="0.5" max="2" step="0.1" data-action-change="saveSettings-695c3c87"></div>
@@ -742,7 +742,7 @@
         </select>
       </div>
       <button class="btn btn-g btn-sm" data-action-click="speak-b14b6810" style="white-space:nowrap">🔊 テスト再生</button>
-      <p class="muted" style="margin-top:8px">iPhoneでは一度ボタンを押した後から音声が有効になります。モチベテキストをONにした時や文章・時間を変更した時は、保存音声を再度準備してください。</p>
+      <p class="muted" style="margin-top:8px">iPhoneでは一度ボタンを押した後から音声が有効になります。テスト再生の音声は「音声を準備」で保存できます。</p>
     </div>
     <div class="card" id="syncSettingsCard">
       <h2>☁️ 端末間同期（スマホ⇄Mac）</h2>
@@ -829,27 +829,6 @@
     <div class="rtitle" id="runTitle"></div>
     <button class="close" id="runClose" data-action-click="if-29f5ad22">✕ 中断</button>
   </div>
-  <div class="stepprog" id="runProg"></div>
-  <div class="combo" id="combo"></div>
-  <div class="timer-mode-switch" aria-label="読み上げの実行モード">
-    <button id="btnRunTts" type="button" data-action-click="setRunSpeechMode-76d964f7">TTSで実行</button>
-    <button id="btnRunAudio" type="button" data-action-click="setRunSpeechMode-8e0b701f">保存音声で実行</button>
-  </div>
-  <p class="run-speech-help" id="runSpeechHelp" role="status"></p>
-  <div class="timer-mode-switch" aria-label="ルーチンの実行モード">
-    <button id="btnRunTimer" class="on" type="button" data-action-click="setRunMode-92ac4c86">⏲ タイマー</button>
-    <button id="btnRunChecklist" type="button" data-action-click="setRunMode-982aa61b">☑ チェックリスト</button>
-  </div>
-  <div class="timer-mode-switch" aria-label="タイマーモード">
-    <button id="btnModeDown" class="on" type="button" data-action-click="setTimerMode-943c9b48">⌛ カウントダウン</button>
-    <button id="btnModeUp" class="up" type="button" data-action-click="setTimerMode-d6464132">⏱ 実時間計測</button>
-  </div>
-  <label class="checklist-minutes" id="checklistMinutesField">制限時間 <input id="checklistMinutes" type="number" min="1" max="1440" step="1" inputmode="numeric" value="5" data-action-change="setChecklistMinutes-7660b7d0"> 分</label>
-  <p class="checklist-help">▶ 再生で開始。好きな順にチェックできます。全体の時間を計測し、0秒になっても自動終了しません。</p>
-  <div class="run-audio-controls">
-    <button id="btnVoiceRepeat" class="voice-repeat-btn" type="button" data-action-click="toggleVoiceRepeat-5fdc966a" aria-pressed="false">🔁 読み上げリピート OFF</button>
-    <button id="btnRunMute" class="voice-repeat-btn run-mute-btn" type="button" data-action-click="toggleRunMute-cbaa951d" aria-pressed="false">🔊 音声・効果音 ON</button>
-  </div>
   <div class="run-timer-overview">
   <div class="ringwrap">
     <svg viewBox="0 0 100 100">
@@ -879,8 +858,34 @@
     <button class="btn btn-g" id="btnSkipStep" data-action-click="skipStep-fac5563b">⏭ スキップ</button>
     <button class="btn btn-p" id="btnDoneStep" data-action-click="doneStep-7af57126">✅ できた！</button>
   </div>
+  <div class="run-mode-row">
+    <div class="timer-mode-switch" role="group" aria-label="読み上げの実行モード">
+      <button id="btnRunTts" type="button" data-action-click="setRunSpeechMode-76d964f7">TTSで実行</button>
+      <button id="btnRunAudio" type="button" data-action-click="setRunSpeechMode-8e0b701f">保存音声で実行</button>
+    </div>
+    <p class="run-speech-help" id="runSpeechHelp" role="status"></p>
+  </div>
+  <div class="run-mode-row">
+    <div class="timer-mode-switch" role="group" aria-label="ルーチンの実行モード">
+      <button id="btnRunTimer" class="on" type="button" data-action-click="setRunMode-92ac4c86">⏲ タイマー</button>
+      <button id="btnRunChecklist" type="button" data-action-click="setRunMode-982aa61b">☑ チェックリスト</button>
+    </div>
+    <div class="timer-mode-switch" role="group" aria-label="タイマーモード">
+      <button id="btnModeDown" class="on" type="button" data-action-click="setTimerMode-943c9b48">⌛ カウントダウン</button>
+      <button id="btnModeUp" class="up" type="button" data-action-click="setTimerMode-d6464132">⏱ 実時間計測</button>
+    </div>
+  </div>
+  <label class="checklist-minutes" id="checklistMinutesField">制限時間 <input id="checklistMinutes" type="number" min="1" max="1440" step="1" inputmode="numeric" value="5" data-action-change="setChecklistMinutes-7660b7d0"> 分</label>
+  <p class="checklist-help">▶ 再生で開始。好きな順にチェックできます。全体の時間を計測し、0秒になっても自動終了しません。</p>
+  <div class="run-audio-controls">
+    <button id="btnVoiceRepeat" class="voice-repeat-btn" type="button" data-action-click="toggleVoiceRepeat-5fdc966a" aria-pressed="false">🔁 読み上げリピート OFF</button>
+    <button id="btnRunMute" class="voice-repeat-btn run-mute-btn" type="button" data-action-click="toggleRunMute-cbaa951d" aria-pressed="false">🔊 音声・効果音 ON</button>
+  </div>
+  <div class="run-progress">
+    <div class="stepprog" id="runProg"></div>
+    <div class="combo" id="combo"></div>
+  </div>
   <section class="routine-checklist" id="routineChecklist" aria-label="ルーチンのステップ一覧"></section>
-  <button id="btnRunMuteBottom" class="voice-repeat-btn run-mute-btn run-mute-bottom" type="button" data-action-click="toggleRunMute-cbaa951d" aria-pressed="false">🔊 音声・効果音 ON</button>
   <div class="checklist-finish"><button class="btn btn-p" type="button" data-action-click="finishChecklistRun-bc4268f7">🏁 終了</button></div>
   <button class="btn btn-c run-save-end" type="button" data-action-click="twoTap-c02c97c7">💾 途中保存して終わります</button>
   <div class="moti" id="runMoti">…</div>
@@ -922,6 +927,7 @@
       <button class="btn btn-g btn-sm" style="flex:1" data-action-click="twoTap-6c6f1fc7">✕ 中断する</button>
     </div>
   </div>
+  <button id="btnRunMuteBottom" class="voice-repeat-btn run-mute-btn run-mute-bottom" type="button" data-action-click="toggleRunMute-cbaa951d" aria-pressed="false">🔊 音声・効果音 ON</button>
   <section class="run-daily-checklist" id="runHabitCard" aria-label="今日のチェックリスト" aria-live="polite"></section>
 </div>
 <div id="flash"></div>

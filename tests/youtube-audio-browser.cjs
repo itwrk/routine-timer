@@ -1,6 +1,61 @@
 // Optional: NODE_PATH=<playwright>/node_modules node tests/youtube-audio-browser.cjs
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http'),path=require('node:path');
+
+async function checkRunPreparation(page){
+  // Earlier settings tests cached the whole routine. Change one name and one message.
+  await page.evaluate(()=>{
+    const step=D.routines[0].steps[0];
+    step.name='顔を洗う';step.texts=['ゆっくり。ゆっくり。'];
+    window.qaGenerated=[];window.qaAborted=0;
+    getOpenAIKey=()=>'synthetic-key';
+    memoryGenerateClip=async(text,prefs,key,signal)=>{
+      qaGenerated.push(text);
+      signal.addEventListener('abort',()=>qaAborted++);
+      if(qaHold)await new Promise(resolve=>{window.qaRelease=resolve});
+      return new Blob([new Int16Array(24000)]);
+    };
+    window.qaHold=true;showScreen('scr-home');
+  });
+  const open=()=>page.locator('#routineList .rcard .name').first().click();
+  const audio=page.locator('#btnRunAudio'),play=page.locator('#btnPause');
+  await open();
+  assert.equal(await audio.getAttribute('aria-pressed'),'true');
+  assert(await page.evaluate(()=>!timerVoiceState.generation&&!qaGenerated.length),'opening a card is free');
+  await audio.click();
+  await page.waitForFunction(()=>qaGenerated.length===1);
+  await audio.click();await play.click();
+  assert(await play.isDisabled());
+  assert(await page.evaluate(()=>run.ready&&run.paused&&run.startedAt===0&&run.stepElapsedMs===0));
+  await page.evaluate(()=>{qaHold=false;qaRelease()});
+  await page.waitForFunction(()=>!run.ready&&!!timerVoiceState.source);
+  assert.deepEqual(await page.evaluate(()=>qaGenerated),['顔を洗う','ゆっくり']);
+  assert.equal(await play.isDisabled(),false);
+  // The saved preference also prepares missing speech when pressing play directly.
+  await page.evaluate(()=>{stopRun();D.routines[0].steps[1].name='着替える'});
+  await open();await play.click();await page.waitForFunction(()=>!run.ready&&!!timerVoiceState.source);
+  assert.deepEqual(await page.evaluate(()=>qaGenerated),['顔を洗う','ゆっくり','着替える']);
+  await page.evaluate(()=>{stopRun();getOpenAIKey=()=>''});
+  await open();await play.click();await page.waitForFunction(()=>!run.ready&&!!timerVoiceState.source);
+  assert.equal(await page.evaluate(()=>!!run.audioError),false,'cached speech needs no key');
+  // A missing key leaves the timer usable. The missing-clip notice must not hide the cause.
+  await page.evaluate(()=>{stopRun();D.routines[0].steps[0].name='机を片付ける'});
+  await open();await play.click();await page.waitForFunction(()=>!run.ready&&!timerVoiceState.pending);
+  assert.match(await page.locator('#runSpeechHelp').innerText(),/OpenAIキー/);
+  assert.equal(await page.evaluate(()=>qaGenerated.length),3);
+  // Ignore even a late successful response after switching to TTS or leaving the run.
+  await page.evaluate(()=>{stopRun();getOpenAIKey=()=>'synthetic-key';qaHold=true});
+  await open();await play.click();await page.waitForFunction(()=>qaGenerated.length===4);
+  await page.locator('#btnRunTts').click();
+  await page.evaluate(()=>qaRelease());
+  assert(await page.evaluate(()=>qaAborted===1&&run.ready&&run.speechMode==='tts'&&!timerVoiceState.generation));
+  assert.equal(await play.isDisabled(),false);
+  await audio.click();await page.waitForFunction(()=>qaGenerated.length===5);
+  await page.evaluate(()=>{stopRun();qaRelease()});
+  await open();
+  assert(await page.evaluate(async()=>qaAborted===2&&run.ready&&!timerVoiceState.generation&&!await memoryStore('clips','get',await timerVoiceClipId('机を片付ける'))));
+  await page.evaluate(()=>stopRun());
+}
 (async()=>{
   const server=http.createServer(require('./helpers/app-source.cjs').serveApp);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -69,8 +124,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
       assert.equal(await page.locator('#setYouTubeAudio').isChecked(),true);
       await page.waitForFunction(()=>document.getElementById('youTubeAudioStatus').textContent.includes('保存済み'));
       await page.getByRole('button',{name:'🔊 テスト再生',exact:true}).click();await page.waitForFunction(()=>!!timerVoiceState.source);
-      await page.evaluate(()=>stopSpeech());assert.deepEqual(errors,[]);assert(!requests.some(url=>url.includes('api.openai.com')));
-      console.log('PASS: '+(process.env.RVT_BROWSER||'chromium')+' '+width+'px UI, actual PCM graph, IndexedDB reuse/reload, changed/missing clips, pause/mute/stop, no API/TTS during playback');
+      await page.evaluate(()=>stopSpeech());await checkRunPreparation(page);
+      assert.deepEqual(errors,[]);assert(!requests.some(url=>url.includes('api.openai.com')));
+      console.log('PASS: '+(process.env.RVT_BROWSER||'chromium')+' '+width+'px PCM graph, IndexedDB reuse/reload, missing-only run generation, pending play, cancellation, no live API');
       await context.close();
     }
   }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}

@@ -67,6 +67,19 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
     for(const part of f.ctx.timerVoiceParts(text))assert(plan.has(part),part);
   }
   assert.equal(plan.size,f.ctx.timerVoicePlan(f.routine).length);assert(plan.has('じゅう'));assert(plan.has('ぜろ'));assert(!plan.has('10'));assert(!plan.has('0'));
+  // The run uses its own snapshot and excludes unrelated settings, meal and checklist prompts.
+  f.routine.steps[0].id='water';
+  const active={idx:0,timerMode:'down',messageTexts:new Map([['water',['今回のメッセージ。今回のメッセージ。']]]),hitokoto:['今回の共通文']};
+  const countdown=f.ctx.timerVoicePlan(f.routine,active);
+  for(const text of ['水を飲む','1分です','あと30秒です','あと29秒です','歯みがき','今回のメッセージ','今回の共通文','じゅう','完了しました'])assert(countdown.includes(text),text);
+  assert.equal(countdown.length,new Set(countdown).size);
+  for(const text of ['テスト読み上げです','10分たちました','まず10秒だけです','まずは一歩','できた分だけ前進','チェックリストを始めます','実時間計測です'])assert(!countdown.includes(text),text);
+  const countup=f.ctx.timerVoicePlan(f.routine,{...active,idx:1,timerMode:'up'});
+  assert(countup.includes('実時間計測です'));assert(countup.includes('歯みがき'));
+  for(const text of ['水を飲む','30秒です','あと15秒です','じゅう'])assert(!countup.includes(text),text);
+  const checklist=f.ctx.timerVoicePlan(f.routine,{...active,checklistMode:true});
+  for(const text of ['チェックリストを始めます','時間です','完了しました'])assert(checklist.includes(text),text);
+  for(const text of ['じゅう','水を飲む','今回の共通文'])assert(!checklist.includes(text),text);
   f.ctx.D.settings.moti=false;assert(!f.ctx.timerVoicePlan(f.routine).includes('まずは一歩'));assert(!f.ctx.timerVoicePlan(f.routine).includes('できた分だけ前進'));
   // Generation is explicit, retains completed clips, deduplicates and resumes after interruption.
   f=fixture();f.ctx.D.settings.moti=false;f.cache('水を飲む');await f.ctx.prepareYouTubeAudio();

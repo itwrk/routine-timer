@@ -33,6 +33,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
       assert.equal(await page.evaluate(()=>qaSpoken.length),count);
       await page.evaluate(()=>{qaSpoken.at(-1).onend();run.leftMs=60000;run.left=60});
       assert.equal(await page.evaluate(()=>qaSpoken.at(-1).text),'元のメッセージ');
+      // Only a filled memo moves up. Saving and clearing it still updates both shared steps.
+      const memo=page.locator('#runMemo');
+      const emptyMemoBelowNotes=()=>memo.evaluate(el=>el.getBoundingClientRect().top>=document.querySelector('.run-note-composer').getBoundingClientRect().bottom);
+      const saveMemo=async value=>{
+        await memo.locator('.memoedit-btn').click();await memo.locator('textarea').fill(value);
+        await memo.getByRole('button',{name:/保存/}).click();
+        assert.equal(await emptyMemoBelowNotes(),!value.trim());
+        assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('rvt_v1')).routines[0].steps.slice(0,2).map(s=>s.memo)),[value.trim(),value.trim()]);
+      };
+      assert(await emptyMemoBelowNotes());await saveMemo('コップを出す');await saveMemo('コップに水を入れる');
       await page.locator('#runMessageEditor summary').click();
       await page.locator('#runMessageRows textarea').fill('次回のメッセージ');
       await page.getByRole('button',{name:'＋ メッセージ',exact:true}).click();await page.locator('#runMessageRows textarea').last().fill('追加したメッセージ');
@@ -57,6 +67,19 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
       assert.equal(await page.evaluate(()=>run.r.steps.length),4);
       await page.locator('#btnDoneStep').click();assert.equal(await page.evaluate(()=>run.idx),1);
       assert.equal(await page.evaluate(()=>qaSpoken.at(-1).text),'水を飲む、1分です。');
+      assert.equal(await memo.locator('.run-memo-body').innerText(),'コップに水を入れる');
+      const layout=await page.evaluate(()=>{
+        const box=selector=>document.querySelector(selector).getBoundingClientRect();
+        const next=box('#runNext'),pause=box('#btnPause'),memo=box('#runMemo');
+        const progressTop=Math.min(box('#runProg').top,box('#combo').top);
+        const modes=[...document.querySelectorAll('#run .timer-mode-switch button')].map(b=>b.getBoundingClientRect());
+        return {
+          timerFirst:box('#run .ringwrap').bottom<=next.top&&next.bottom<=pause.top&&pause.bottom<=memo.top,
+          smallMemo:parseFloat(getComputedStyle(document.querySelector('#runMemo .run-memo-body')).fontSize)<13,
+          compactModes:modes.length===6&&modes.every(b=>b.top>=memo.bottom&&b.bottom<=progressTop&&b.height>0&&b.height<pause.height)
+        };
+      });
+      assert.deepEqual(layout,{timerFirst:true,smallMemo:true,compactModes:true},'timer layout at '+width+'px');
       await page.evaluate(()=>qaSpoken.at(-1).onend());assert.equal(await page.evaluate(()=>qaSpoken.at(-1).text),'元のメッセージ');
       await page.locator('#btnSkipStep').click();assert.equal(await page.evaluate(()=>qaSpoken.at(-1).text),'実行中に追加、45秒です。');
       await page.locator('#btnPause').click();assert(await page.locator('#btnRunSpeakAgain').isDisabled());
@@ -75,6 +98,10 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('n
       assert.deepEqual(await page.evaluate(()=>run.hitokoto),['次回の共通メッセージ']);
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('rvt_v1')).routines[0].steps.length),4);
       await page.locator('#btnRunChecklist').click();assert(await page.locator('#runNewStepInput').isVisible());
+      assert(await memo.isHidden());assert.equal(await page.locator('#routineChecklist .checklist-step-memo').first().innerText(),'コップに水を入れる');
+      await page.locator('#btnRunTimer').click();assert(await memo.isVisible());
+      await saveMemo('  ');
+      await page.locator('#btnRunChecklist').click();
       await page.locator('#btnPause').click();await page.locator('#runNewStepInput').fill('チェックリスト追加');await page.getByRole('button',{name:'＋ 新規',exact:true}).click();
       assert.equal(await page.locator('#routineChecklist .routine-checklist-item').count(),5);
       await page.evaluate(()=>stopRun());assert.deepEqual(errors,[]);assert(!requests.some(url=>url.includes('api.openai.com')));

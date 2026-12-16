@@ -11,13 +11,71 @@ function updateRunSpeechUi(){
     button.classList.toggle('on',on);button.setAttribute('aria-pressed',String(on));
   }
   document.getElementById('runSpeechHelp').textContent=run.speechMode==='audio'
-    ?'保存済みのAI音声を再生します。未保存・編集後の音声は設定の「YouTubeと併用」で事前に準備してください。'
-    :'端末TTSで読み上げます（無料）。実行中も切り替えられます。';
+    ?'未保存分だけOpenAIで自動生成（有料）。'
+    :'TTSは無料。保存音声は未保存分のみ自動生成（有料）。';
+}
+function clearRunAudioJob(){
+  const job=run?.audioJob;
+  if(!job)return;
+  run.audioJob=null;
+  if(timerVoiceState.generation===job.controller)timerVoiceState.generation=null;
+  document.getElementById('btnRunAudio').removeAttribute('aria-busy');
+  if(job.start){
+    const play=document.getElementById('btnPause');play.disabled=false;play.textContent=run.ready?'▶ 再生':'▶ 再開';
+  }
+}
+function cancelRunAudio(){
+  if(!run?.audioJob)return;
+  run.audioJob.controller.abort();
+  clearRunAudioJob();updateRunSpeechUi();
+}
+async function prepareRunAudio(start=false){
+  const active=run,index=run.idx,serial=timerVoiceState.serial,help=document.getElementById('runSpeechHelp');
+  // Safariでは端末保存の確認を待つ前に、タップの中で再生を許可する。
+  if(start||!active.paused){
+    try{const ac=timerAudioContext();if(ac.state!=='running')ac.resume().catch(()=>{});}catch(e){}
+  }
+  if(!active.audioJob&&timerVoiceState.generation){
+    help.textContent='設定で音声を準備中です。完了後に再生してください。';return;
+  }
+  if(start){
+    const play=document.getElementById('btnPause');play.disabled=true;play.textContent='準備中…';
+  }
+  // モード選択直後に再生を押しても、同じ準備が終わるのを一度だけ待つ。
+  if(active.audioJob){if(start)active.audioJob.start=true;return;}
+  const job={controller:new AbortController(),start};
+  active.audioJob=job;timerVoiceState.generation=job.controller;
+  document.getElementById('btnRunAudio').setAttribute('aria-busy','true');
+  help.textContent='保存音声を確認中…';
+  const current=()=>run===active&&active.audioJob===job;
+  try{
+    const parts=timerVoicePlan(active.r,active);
+    const created=await generateTimerVoices(parts,job.controller,(i,total)=>{
+      if(current())help.textContent=`音声生成中 ${i}/${total}（有料）。TTSに切り替えると中止します。`;
+    });
+    if(!current())return;
+    help.textContent=created?`未保存の音声を${created}件保存しました。`:'すべて保存済みです。';
+  }catch(e){
+    if(!current())return;
+    // 有料生成を自動で再試行しない。再生時には保存済みの案内を引き続き使える。
+    active.audioError=memoryError(e);help.textContent=active.audioError;
+    toast(active.audioError);
+  }
+  clearRunAudioJob();
+  if(job.start)playRun();
+  else if(active.idx===index&&serial===timerVoiceState.serial&&!active.paused&&!active.checklistMode)speakCurrentRunStep();
 }
 function setRunSpeechMode(mode){
   if(!run||!['tts','audio'].includes(mode))return;
+  if(mode==='audio'&&run.audioJob)return;
+  cancelRunAudio();run.audioError='';
   stopSpeech();run.stepSpeechActive=false;run.halfSpeechActive=false;run.speechMode=mode;
   D.settings.youTubeAudio=mode==='audio';save();timerVoiceState.noticeAt=0;updateRunSpeechUi();
+  if(mode==='audio'){
+    if(run.muted)document.getElementById('runSpeechHelp').textContent='消音中です。音声を生成・再生するには消音を解除してください。';
+    else prepareRunAudio();
+    return;
+  }
   if(!run.paused&&!run.checklistMode)speakCurrentRunStep();
 }
 function snapshotRunMessages(){
@@ -79,7 +137,7 @@ function saveRunMessages(){
   const texts=draft.texts.map(t=>t.trim()).filter(Boolean);
   if(source.step){source.step.texts=texts;syncShared(source.step);}else D.hitokoto=texts;
   draft.texts=[...texts];draft.base=JSON.stringify(texts);save();renderRunMessageRows();
-  document.getElementById('runMessageStatus').textContent='保存しました。次回の実行から反映します。保存音声モードでは変更した音声の準備も必要です。';
+  document.getElementById('runMessageStatus').textContent='保存しました。次回の実行から反映します。保存音声で実行すると未保存分を自動生成します（有料）。';
 }
 
 function setRunScreenActive(active){
@@ -90,6 +148,7 @@ function setRunScreenActive(active){
     document.body.classList.add('run-open');
     el.classList.add('active');el.scrollTop=0;
   }else{
+    cancelRunAudio();
     document.getElementById('libModal').classList.remove('show');
     el.classList.remove('active');
     document.body.classList.remove('run-open');
@@ -100,6 +159,8 @@ function setRunScreenActive(active){
 
 function setRunMode(checklist){
   if(!run||!run.ready||run.microEntry||run.source!=='normal'||run.checklistMode===checklist)return;
+  cancelRunAudio();
+  if(run.speechMode==='audio'&&!run.audioError)updateRunSpeechUi();
   run.checklistMode=checklist;
   stopSpeech();
   if(checklist){
@@ -168,7 +229,7 @@ function finishChecklistRun(){
 function startRun(id,options={}){
   const r=D.routines.find(x=>x.id===id);
   if(!r||!r.steps.length){toast('ステップを追加してから開始してね');return;}
-  stopSpeech();
+  cancelRunAudio();stopSpeech();
   const startIndex=Math.min(r.steps.length-1,Math.max(0,Number(options.startIndex)||0));
   const stepRecords=(Array.isArray(options.stepRecords)?options.stepRecords:[]).map(x=>Object.assign({},x));
   const priorSkips=Number.isFinite(Number(options.skips))?Number(options.skips):stepRecords.filter(x=>x.outcome==='skipped').length;
@@ -226,8 +287,10 @@ function loadStep(speakIt){
   memoEl.style.display='block';
   const renderMemo=()=>{
     if((s.memo||'').trim()){
+      document.querySelector('.runbtns').after(memoEl);
       memoEl.innerHTML='<div class="run-memo-head"><span>📎 手順メモ</span><button class="memoedit-btn">✏️ 編集</button></div><div class="run-memo-body">'+esc(s.memo).replace(/(https?:\/\/[^\s]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g,'<br>')+'</div>';
     }else{
+      document.getElementById('runCk').before(memoEl);
       memoEl.innerHTML='<div class="run-memo-head"><span>📎 手順メモ</span></div><button class="memoedit-btn">＋ 手順メモを追加</button>';
     }
     memoEl.querySelector('.memoedit-btn').onclick=()=>{
@@ -489,7 +552,8 @@ function updateRunMuteUi(){
 function toggleRunMute(){
   if(!run)return;
   run.muted=!run.muted;D.settings.timerMuted=run.muted;
-  if(run.muted){stopTimerAudio();run.halfSpeechActive=false;run.stepSpeechActive=false;}
+  if(run.muted){cancelRunAudio();stopTimerAudio();run.halfSpeechActive=false;run.stepSpeechActive=false;}
+  else if(run.speechMode==='audio'&&!run.audioError)updateRunSpeechUi();
   run.repeatLastAt=Date.now();
   save();updateRunMuteUi();
   toast(run.muted?'🔇 消音中：画面だけで続けられます':'🔊 消音を解除しました');
@@ -531,27 +595,44 @@ function updateTimerModeUi(){
 }
 function setTimerMode(mode){
   if(!run||run.microEntry||!['down','up'].includes(mode)||run.timerMode===mode)return;
+  cancelRunAudio();
   advanceRunClock();
   run.timerMode=mode;run.lastTickAt=Date.now();
   if(mode==='up')run.usedCountUp=true;
   updateTimerModeUi();updateRing();updateRemain();
+  if(run.speechMode==='audio'&&!run.audioError){
+    if(run.ready||run.muted)updateRunSpeechUi();
+    else prepareRunAudio();
+  }
   toast(run.checklistMode?(mode==='up'?'⏱ カウントアップで計測します':'⌛ 指定した時間でカウントダウンします'):mode==='up'?'⏱ 実時間計測：自動では次に進みません':'⌛ カウントダウンに戻しました');
+}
+function playRun(){
+  const starting=run.ready;
+  run.ready=false;run.paused=false;run.lastTickAt=Date.now();
+  if(starting){
+    run.startedAt=run.lastTickAt;run.repeatLastAt=run.startedAt;
+    run.journeyId=claimJourneyForStart(run.r.id,run.pendingJourneyId);
+  }
+  document.getElementById('btnPause').textContent='⏸ 一時停止';
+  updateTimerModeUi();
+  if(starting){
+    beep(660,.1);
+    if(run.checklistMode){renderRoutineChecklist();speak(`${run.r.name}。チェックリストを始めます。`);return;}
+    slamIn();
+  }
+  if(!run.checklistMode)speakCurrentRunStep();
 }
 function togglePause(){
   if(!run)return;
-  if(run.ready){
-    run.ready=false;run.paused=false;run.startedAt=Date.now();run.lastTickAt=run.startedAt;run.repeatLastAt=run.startedAt;
-    run.journeyId=claimJourneyForStart(run.r.id,run.pendingJourneyId);
-    document.getElementById('btnPause').textContent='⏸ 一時停止';
-    if(run.checklistMode){updateTimerModeUi();renderRoutineChecklist();beep(660,.1);speak(`${run.r.name}。チェックリストを始めます。`);return;}
-    updateTimerModeUi();beep(660,.1);slamIn();speakCurrentRunStep();return;
+  if(run.paused){
+    if(run.speechMode==='audio'&&!run.muted&&!run.audioError)prepareRunAudio(true);
+    else playRun();
+    return;
   }
-  if(!run.paused){advanceRunClock();run.paused=true;}
-  else{run.paused=false;run.lastTickAt=Date.now();}
-  document.getElementById('btnPause').textContent=run.paused?'▶ 再開':'⏸ 一時停止';
-  if(run.paused){stopSpeech();run.halfSpeechActive=false;run.stepSpeechActive=false;}
+  advanceRunClock();run.paused=true;
+  document.getElementById('btnPause').textContent='▶ 再開';
+  cancelRunAudio();stopSpeech();run.halfSpeechActive=false;run.stepSpeechActive=false;
   updateTimerModeUi();
-  if(!run.paused&&!run.checklistMode)speakCurrentRunStep();
 }
 function skipStep(){
   run.skips++;D.combo=0;renderCombo();

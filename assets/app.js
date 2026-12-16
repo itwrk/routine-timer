@@ -798,20 +798,31 @@ function timerVoiceClipData(clip){
   const bytes=clip?.pcmBytes;
   return bytes instanceof ArrayBuffer&&bytes.byteLength>0&&bytes.byteLength%2===0?bytes:null;
 }
-function timerVoicePlan(routine){
-  const texts=[TIMER_VOICE_TEST,'まず10秒だけです。','実時間計測です。終わったら次へを押してください。','10秒できた！','時間です！',
-    '時間です。チェックを続けるか、終了を押してください。',
+function timerVoicePlan(routine,active=null){
+  // 設定画面では全種類。実行画面では選択中のモードと今回のメッセージだけを対象にする。
+  const texts=[],steps=routine?.steps.slice(active?.idx||0)||[];
+  const countdown=!active||active.timerMode==='down';
+  const half=sec=>timerHalfSeconds(sec).map(n=>`あと${timerDurationSpeech(n)}です。`);
+  if(!active)texts.push(TIMER_VOICE_TEST,
     '10分たちました。今はどうですか。必要なら追加して大丈夫です。',
-    '5分たちました。いま、どのくらい食べたい気持ちですか。','10分たちました。いま、どのくらい食べたい気持ちですか。',
-    ...TIMER_COUNTDOWN_JA,...timerHalfSeconds(10).map(sec=>`あと${timerDurationSpeech(sec)}です。`)];
-  if(routine){
-    texts.push(`${routine.name}。チェックリストを始めます。`,runCompletionSpeech(routine.name,true),runCompletionSpeech(routine.name,false));
-    for(const step of routine.steps){
-      texts.push(step.name,`${timerDurationSpeech(step.sec)}です。`,...timerHalfSeconds(step.sec).map(sec=>`あと${timerDurationSpeech(sec)}です。`));
-      if(D.settings.moti)texts.push(...(step.texts||[]));
+    '5分たちました。いま、どのくらい食べたい気持ちですか。','10分たちました。いま、どのくらい食べたい気持ちですか。');
+  if(!active||active.microEntry)texts.push('まず10秒だけです。','10秒できた！',...half(10));
+  if(!active||!active.checklistMode){
+    for(const step of steps){
+      texts.push(step.name);
+      if(countdown)texts.push(`${timerDurationSpeech(step.sec)}です。`,...half(step.sec));
+      if(D.settings.moti)texts.push(...(active?.messageTexts?.get(step.id)||step.texts||[]));
     }
-    if(D.settings.moti)texts.push(...D.hitokoto);
+    if(routine&&D.settings.moti)texts.push(...(active?.hitokoto||D.hitokoto));
+    if(!active||!countdown)texts.push('実時間計測です。終わったら次へを押してください。');
+    if(!active||countdown&&steps.length>1)texts.push('時間です！');
+    if(countdown)texts.push(...TIMER_COUNTDOWN_JA.slice(active?1:0));
   }
+  if(!active||active.checklistMode){
+    if(routine)texts.push(`${routine.name}。チェックリストを始めます。`);
+    if(countdown)texts.push('時間です。チェックを続けるか、終了を押してください。');
+  }
+  if(routine)texts.push(runCompletionSpeech(routine.name,true),runCompletionSpeech(routine.name,false));
   return [...new Set(texts.flatMap(timerVoiceParts))];
 }
 function timerAudioContext(){
@@ -821,10 +832,11 @@ function timerAudioContext(){
 }
 function timerVoiceStatus(message){
   const el=document.getElementById('youTubeAudioStatus');if(el)el.textContent=message;
-  if(typeof run!=='undefined'&&run){const help=document.getElementById('runSpeechHelp');if(help)help.textContent=message;}
 }
 function timerVoiceNotice(message){
-  timerVoiceStatus(message);
+  if(typeof run!=='undefined'&&run){
+    const help=document.getElementById('runSpeechHelp');if(help&&!run.audioJob)help.textContent=message;
+  }else timerVoiceStatus(message);
   if(!timerVoiceState.noticeAt||Date.now()-timerVoiceState.noticeAt>12000){timerVoiceState.noticeAt=Date.now();toast(message);}
 }
 async function playSavedSpeech(text,cb,serial){
@@ -845,7 +857,11 @@ async function playSavedSpeech(text,cb,serial){
     }))).filter(Boolean);
     // 中断済みの読み込みが、次のステップや消音後に遅れて再生されないようにする。
     if(serial!==timerVoiceState.serial)return;
-    if(missing.length)timerVoiceNotice(`音声が未保存です：「${missing.slice(0,2).map(t=>t.slice(0,40)).join('」「')}」${missing.length>2?'ほか':''}。設定の「YouTubeと併用」から音声を準備してください。`);
+    const active=typeof run!=='undefined'&&run;
+    if(missing.length&&!active?.audioJob&&!active?.audioError){
+      const hint=active?'「保存音声で実行」で再確認できます。':'設定の「YouTubeと併用」から音声を準備してください。';
+      timerVoiceNotice(`音声が未保存です：「${missing.slice(0,2).map(t=>t.slice(0,40)).join('」「')}」${missing.length>2?'ほか':''}。${hint}`);
+    }
     if(!clips.length){timerVoiceState.pending=false;if(cb)cb();return;}
     await resuming;
     if(serial!==timerVoiceState.serial)return;
@@ -895,17 +911,46 @@ function renderYouTubeAudio(){
   if([...select.options].some(o=>o.value===current)&&current)select.value=current;
   if(D.settings.youTubeAudio)refreshYouTubeAudio();
 }
+async function missingTimerVoices(parts,signal){
+  const missing=[];
+  for(const text of parts){
+    if(signal?.aborted)throw new DOMException('中止','AbortError');
+    const id=await timerVoiceClipId(text);
+    if(!timerVoiceClipData(await memoryStore('clips','get',id)))missing.push(text);
+  }
+  return missing;
+}
+async function generateTimerVoices(parts,controller,progress,rebuild=false){
+  const {signal}=controller;
+  const missing=rebuild?parts:await missingTimerVoices(parts,signal);
+  if(!missing.length)return 0;
+  const key=getOpenAIKey();
+  if(!key)throw Error('未保存の音声があります。設定の「AI設定」に共通OpenAIキーを入力してください。');
+  if(missing.some(text=>text.length>400))throw Error('400文字を超える案内があります。文章を「。」で区切ってください。');
+  let created=0;
+  for(const text of missing){
+    const id=await timerVoiceClipId(text);
+    if(signal.aborted)throw new DOMException('中止','AbortError');
+    progress(created+1,missing.length);
+    const timeout=setTimeout(()=>controller.abort(),150000);
+    let pcm;
+    try{pcm=await memoryGenerateClip(text,TIMER_VOICE_PREFS,key,signal);}
+    finally{clearTimeout(timeout);}
+    // Safariでも保存できるように生のPCMにし、生成に成功した分だけを置換する。
+    const record={id,pcmBytes:await pcm.arrayBuffer(),createdAt:Date.now()};
+    if(!timerVoiceClipData(record))throw Error('音声データを読み取れませんでした。もう一度準備してください。');
+    if(signal.aborted)throw new DOMException('中止','AbortError');
+    await memoryStore('clips','put',record);created++;
+  }
+  return created;
+}
 async function refreshYouTubeAudio(){
   if(timerVoiceState.generation)return;
   const scan=++timerVoiceState.scan,button=document.getElementById('youTubeAudioPrepare');button.disabled=true;
   timerVoiceStatus('この端末の保存音声を確認しています…');
   try{
     const routine=D.routines.find(r=>r.id===document.getElementById('youTubeAudioRoutine').value),parts=timerVoicePlan(routine);
-    let missing=0,chars=0;
-    for(const text of parts){
-      const id=await timerVoiceClipId(text),clip=await memoryStore('clips','get',id);
-      if(!timerVoiceClipData(clip)){missing++;chars+=text.length;}
-    }
+    const pending=await missingTimerVoices(parts),missing=pending.length,chars=pending.reduce((n,t)=>n+t.length,0);
     if(scan!==timerVoiceState.scan)return;
     timerVoiceStatus(missing?`未保存 ${missing}件・${chars}文字。準備すると、この分の音声生成料金が発生します。`:'✅ このルーチンと共通のお知らせは保存済みです。YouTubeを流してテスト再生してください。');
     button.disabled=!missing;
@@ -916,30 +961,16 @@ async function prepareYouTubeAudio(rebuild=false){
   const key=getOpenAIKey();
   if(!key){timerVoiceStatus('下の「AI設定」に共通OpenAIキーを設定してください。');document.getElementById('setApiKey').focus();return;}
   const routine=D.routines.find(r=>r.id===document.getElementById('youTubeAudioRoutine').value),parts=timerVoicePlan(routine);
-  if(parts.some(text=>text.length>400)){timerVoiceStatus('400文字を超える案内があります。文章を「。」で区切ってから準備してください。');return;}
   const controller=new AbortController();timerVoiceState.generation=controller;timerVoiceState.scan++;
   const button=document.getElementById('youTubeAudioPrepare'),rebuildButton=document.getElementById('youTubeAudioRebuild'),cancel=document.getElementById('youTubeAudioCancel'),select=document.getElementById('youTubeAudioRoutine');
   rebuildButton.disabled=true;
   button.disabled=true;button.setAttribute('aria-busy','true');cancel.hidden=false;select.disabled=true;
-  let created=0,reused=0;
   try{
-    for(let i=0;i<parts.length;i++){
-      if(controller.signal.aborted)throw new DOMException('中止','AbortError');
-      const text=parts[i],id=await timerVoiceClipId(text),clip=await memoryStore('clips','get',id);
-      if(controller.signal.aborted)throw new DOMException('中止','AbortError');
-      if(!rebuild&&timerVoiceClipData(clip)){reused++;continue;}
-      timerVoiceStatus(`音声を準備中 ${i+1}/${parts.length}（再利用 ${reused}）。画面を開いたままお待ちください。`);
-      const timeout=setTimeout(()=>controller.abort(),150000);
-      let pcm;
-      try{pcm=await memoryGenerateClip(text,TIMER_VOICE_PREFS,key,controller.signal);}
-      finally{clearTimeout(timeout);}
-      // SafariでBlobのIndexedDB保存が拒否される場合も使えるよう、生のPCMを保存する。
-      const record={id,pcmBytes:await pcm.arrayBuffer(),createdAt:Date.now()};
-      if(!timerVoiceClipData(record))throw Error('音声データを読み取れませんでした。もう一度準備してください。');
-      await memoryStore('clips','put',record);created++;
-    }
+    const created=await generateTimerVoices(parts,controller,(i,total)=>{
+      timerVoiceStatus(`音声を準備中 ${i}/${total}（再利用 ${parts.length-total}）。画面を開いたままお待ちください。`);
+    },rebuild);
     timerVoiceState.noticeAt=0;
-    timerVoiceStatus(`✅ 音声を保存しました（新規 ${created}・再利用 ${reused}）。YouTubeを流して「テスト再生」を押してください。`);
+    timerVoiceStatus(`✅ 音声を保存しました（新規 ${created}・再利用 ${parts.length-created}）。YouTubeを流して「テスト再生」を押してください。`);
   }catch(e){timerVoiceStatus(memoryError(e));}
   finally{
     timerVoiceState.generation=null;button.disabled=false;rebuildButton.disabled=false;button.removeAttribute('aria-busy');cancel.hidden=true;select.disabled=false;
@@ -3116,13 +3147,71 @@ function updateRunSpeechUi(){
     button.classList.toggle('on',on);button.setAttribute('aria-pressed',String(on));
   }
   document.getElementById('runSpeechHelp').textContent=run.speechMode==='audio'
-    ?'保存済みのAI音声を再生します。未保存・編集後の音声は設定の「YouTubeと併用」で事前に準備してください。'
-    :'端末TTSで読み上げます（無料）。実行中も切り替えられます。';
+    ?'未保存分だけOpenAIで自動生成（有料）。'
+    :'TTSは無料。保存音声は未保存分のみ自動生成（有料）。';
+}
+function clearRunAudioJob(){
+  const job=run?.audioJob;
+  if(!job)return;
+  run.audioJob=null;
+  if(timerVoiceState.generation===job.controller)timerVoiceState.generation=null;
+  document.getElementById('btnRunAudio').removeAttribute('aria-busy');
+  if(job.start){
+    const play=document.getElementById('btnPause');play.disabled=false;play.textContent=run.ready?'▶ 再生':'▶ 再開';
+  }
+}
+function cancelRunAudio(){
+  if(!run?.audioJob)return;
+  run.audioJob.controller.abort();
+  clearRunAudioJob();updateRunSpeechUi();
+}
+async function prepareRunAudio(start=false){
+  const active=run,index=run.idx,serial=timerVoiceState.serial,help=document.getElementById('runSpeechHelp');
+  // Safariでは端末保存の確認を待つ前に、タップの中で再生を許可する。
+  if(start||!active.paused){
+    try{const ac=timerAudioContext();if(ac.state!=='running')ac.resume().catch(()=>{});}catch(e){}
+  }
+  if(!active.audioJob&&timerVoiceState.generation){
+    help.textContent='設定で音声を準備中です。完了後に再生してください。';return;
+  }
+  if(start){
+    const play=document.getElementById('btnPause');play.disabled=true;play.textContent='準備中…';
+  }
+  // モード選択直後に再生を押しても、同じ準備が終わるのを一度だけ待つ。
+  if(active.audioJob){if(start)active.audioJob.start=true;return;}
+  const job={controller:new AbortController(),start};
+  active.audioJob=job;timerVoiceState.generation=job.controller;
+  document.getElementById('btnRunAudio').setAttribute('aria-busy','true');
+  help.textContent='保存音声を確認中…';
+  const current=()=>run===active&&active.audioJob===job;
+  try{
+    const parts=timerVoicePlan(active.r,active);
+    const created=await generateTimerVoices(parts,job.controller,(i,total)=>{
+      if(current())help.textContent=`音声生成中 ${i}/${total}（有料）。TTSに切り替えると中止します。`;
+    });
+    if(!current())return;
+    help.textContent=created?`未保存の音声を${created}件保存しました。`:'すべて保存済みです。';
+  }catch(e){
+    if(!current())return;
+    // 有料生成を自動で再試行しない。再生時には保存済みの案内を引き続き使える。
+    active.audioError=memoryError(e);help.textContent=active.audioError;
+    toast(active.audioError);
+  }
+  clearRunAudioJob();
+  if(job.start)playRun();
+  else if(active.idx===index&&serial===timerVoiceState.serial&&!active.paused&&!active.checklistMode)speakCurrentRunStep();
 }
 function setRunSpeechMode(mode){
   if(!run||!['tts','audio'].includes(mode))return;
+  if(mode==='audio'&&run.audioJob)return;
+  cancelRunAudio();run.audioError='';
   stopSpeech();run.stepSpeechActive=false;run.halfSpeechActive=false;run.speechMode=mode;
   D.settings.youTubeAudio=mode==='audio';save();timerVoiceState.noticeAt=0;updateRunSpeechUi();
+  if(mode==='audio'){
+    if(run.muted)document.getElementById('runSpeechHelp').textContent='消音中です。音声を生成・再生するには消音を解除してください。';
+    else prepareRunAudio();
+    return;
+  }
   if(!run.paused&&!run.checklistMode)speakCurrentRunStep();
 }
 function snapshotRunMessages(){
@@ -3184,7 +3273,7 @@ function saveRunMessages(){
   const texts=draft.texts.map(t=>t.trim()).filter(Boolean);
   if(source.step){source.step.texts=texts;syncShared(source.step);}else D.hitokoto=texts;
   draft.texts=[...texts];draft.base=JSON.stringify(texts);save();renderRunMessageRows();
-  document.getElementById('runMessageStatus').textContent='保存しました。次回の実行から反映します。保存音声モードでは変更した音声の準備も必要です。';
+  document.getElementById('runMessageStatus').textContent='保存しました。次回の実行から反映します。保存音声で実行すると未保存分を自動生成します（有料）。';
 }
 
 function setRunScreenActive(active){
@@ -3195,6 +3284,7 @@ function setRunScreenActive(active){
     document.body.classList.add('run-open');
     el.classList.add('active');el.scrollTop=0;
   }else{
+    cancelRunAudio();
     document.getElementById('libModal').classList.remove('show');
     el.classList.remove('active');
     document.body.classList.remove('run-open');
@@ -3205,6 +3295,8 @@ function setRunScreenActive(active){
 
 function setRunMode(checklist){
   if(!run||!run.ready||run.microEntry||run.source!=='normal'||run.checklistMode===checklist)return;
+  cancelRunAudio();
+  if(run.speechMode==='audio'&&!run.audioError)updateRunSpeechUi();
   run.checklistMode=checklist;
   stopSpeech();
   if(checklist){
@@ -3273,7 +3365,7 @@ function finishChecklistRun(){
 function startRun(id,options={}){
   const r=D.routines.find(x=>x.id===id);
   if(!r||!r.steps.length){toast('ステップを追加してから開始してね');return;}
-  stopSpeech();
+  cancelRunAudio();stopSpeech();
   const startIndex=Math.min(r.steps.length-1,Math.max(0,Number(options.startIndex)||0));
   const stepRecords=(Array.isArray(options.stepRecords)?options.stepRecords:[]).map(x=>Object.assign({},x));
   const priorSkips=Number.isFinite(Number(options.skips))?Number(options.skips):stepRecords.filter(x=>x.outcome==='skipped').length;
@@ -3331,8 +3423,10 @@ function loadStep(speakIt){
   memoEl.style.display='block';
   const renderMemo=()=>{
     if((s.memo||'').trim()){
+      document.querySelector('.runbtns').after(memoEl);
       memoEl.innerHTML='<div class="run-memo-head"><span>📎 手順メモ</span><button class="memoedit-btn">✏️ 編集</button></div><div class="run-memo-body">'+esc(s.memo).replace(/(https?:\/\/[^\s]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g,'<br>')+'</div>';
     }else{
+      document.getElementById('runCk').before(memoEl);
       memoEl.innerHTML='<div class="run-memo-head"><span>📎 手順メモ</span></div><button class="memoedit-btn">＋ 手順メモを追加</button>';
     }
     memoEl.querySelector('.memoedit-btn').onclick=()=>{
@@ -3594,7 +3688,8 @@ function updateRunMuteUi(){
 function toggleRunMute(){
   if(!run)return;
   run.muted=!run.muted;D.settings.timerMuted=run.muted;
-  if(run.muted){stopTimerAudio();run.halfSpeechActive=false;run.stepSpeechActive=false;}
+  if(run.muted){cancelRunAudio();stopTimerAudio();run.halfSpeechActive=false;run.stepSpeechActive=false;}
+  else if(run.speechMode==='audio'&&!run.audioError)updateRunSpeechUi();
   run.repeatLastAt=Date.now();
   save();updateRunMuteUi();
   toast(run.muted?'🔇 消音中：画面だけで続けられます':'🔊 消音を解除しました');
@@ -3636,27 +3731,44 @@ function updateTimerModeUi(){
 }
 function setTimerMode(mode){
   if(!run||run.microEntry||!['down','up'].includes(mode)||run.timerMode===mode)return;
+  cancelRunAudio();
   advanceRunClock();
   run.timerMode=mode;run.lastTickAt=Date.now();
   if(mode==='up')run.usedCountUp=true;
   updateTimerModeUi();updateRing();updateRemain();
+  if(run.speechMode==='audio'&&!run.audioError){
+    if(run.ready||run.muted)updateRunSpeechUi();
+    else prepareRunAudio();
+  }
   toast(run.checklistMode?(mode==='up'?'⏱ カウントアップで計測します':'⌛ 指定した時間でカウントダウンします'):mode==='up'?'⏱ 実時間計測：自動では次に進みません':'⌛ カウントダウンに戻しました');
+}
+function playRun(){
+  const starting=run.ready;
+  run.ready=false;run.paused=false;run.lastTickAt=Date.now();
+  if(starting){
+    run.startedAt=run.lastTickAt;run.repeatLastAt=run.startedAt;
+    run.journeyId=claimJourneyForStart(run.r.id,run.pendingJourneyId);
+  }
+  document.getElementById('btnPause').textContent='⏸ 一時停止';
+  updateTimerModeUi();
+  if(starting){
+    beep(660,.1);
+    if(run.checklistMode){renderRoutineChecklist();speak(`${run.r.name}。チェックリストを始めます。`);return;}
+    slamIn();
+  }
+  if(!run.checklistMode)speakCurrentRunStep();
 }
 function togglePause(){
   if(!run)return;
-  if(run.ready){
-    run.ready=false;run.paused=false;run.startedAt=Date.now();run.lastTickAt=run.startedAt;run.repeatLastAt=run.startedAt;
-    run.journeyId=claimJourneyForStart(run.r.id,run.pendingJourneyId);
-    document.getElementById('btnPause').textContent='⏸ 一時停止';
-    if(run.checklistMode){updateTimerModeUi();renderRoutineChecklist();beep(660,.1);speak(`${run.r.name}。チェックリストを始めます。`);return;}
-    updateTimerModeUi();beep(660,.1);slamIn();speakCurrentRunStep();return;
+  if(run.paused){
+    if(run.speechMode==='audio'&&!run.muted&&!run.audioError)prepareRunAudio(true);
+    else playRun();
+    return;
   }
-  if(!run.paused){advanceRunClock();run.paused=true;}
-  else{run.paused=false;run.lastTickAt=Date.now();}
-  document.getElementById('btnPause').textContent=run.paused?'▶ 再開':'⏸ 一時停止';
-  if(run.paused){stopSpeech();run.halfSpeechActive=false;run.stepSpeechActive=false;}
+  advanceRunClock();run.paused=true;
+  document.getElementById('btnPause').textContent='▶ 再開';
+  cancelRunAudio();stopSpeech();run.halfSpeechActive=false;run.stepSpeechActive=false;
   updateTimerModeUi();
-  if(!run.paused&&!run.checklistMode)speakCurrentRunStep();
 }
 function skipStep(){
   run.skips++;D.combo=0;renderCombo();

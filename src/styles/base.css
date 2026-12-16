@@ -664,7 +664,8 @@ body.run-open{position:fixed;top:var(--run-page-top,0px);left:0;right:0;overflow
 #run .rhead{width:100%;max-width:520px;display:flex;justify-content:space-between;align-items:center;position:relative;z-index:2}
 #run .rtitle{font-weight:800}
 #run .close{background:var(--card2);border:1px solid var(--line2);color:var(--text);border-radius:12px;padding:10px 16px;font-weight:700;cursor:pointer;position:relative;z-index:3;touch-action:manipulation}
-.combo{font-size:calc(14px * var(--text-scale));color:var(--gold);font-weight:800;min-height:20px}
+.run-progress{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;width:100%;max-width:460px;margin-top:4px;font-size:11px;color:var(--dim)}
+.combo{color:var(--gold-text);font-weight:800}
 .ringwrap{position:relative;width:var(--ring-size);height:var(--ring-size);margin:8px 0 2px}
 .ringwrap svg{transform:rotate(-90deg);width:100%;height:100%}
 .ring-bg{fill:none;stroke:#e6e2f5;stroke-width:12}
@@ -673,7 +674,6 @@ body.run-open{position:fixed;top:var(--run-page-top,0px);left:0;right:0;overflow
 .ringcenter .bigem{font-size:calc(38px * var(--text-scale));line-height:1}
 .ringcenter .stepname{font-size:calc(14px * var(--text-scale));font-weight:800;margin-top:3px}
 .ringcenter .time{font-size:calc(28px * var(--text-scale));font-weight:800;letter-spacing:.04em;margin-top:1px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--cyan);text-shadow:0 0 12px rgba(53,224,255,.7)}
-.stepprog{color:var(--dim);font-size:calc(13px * var(--text-scale));margin-bottom:4px}
 .moti{max-width:460px;background:rgba(237,234,249,.85);border:1px solid var(--line2);border-radius:14px;padding:9px 14px 9px 34px;font-size:calc(13px * var(--text-scale));line-height:1.6;min-height:38px;text-align:left;margin:6px 0;position:relative}
 .moti::before{content:'💬';position:absolute;left:10px;top:8px;font-size:calc(14px * var(--text-scale))}
 /* 実行中インライン編集 */
@@ -687,18 +687,18 @@ body.run-open{position:fixed;top:var(--run-page-top,0px);left:0;right:0;overflow
 .run-message-row{display:flex;align-items:flex-start;gap:6px;margin:6px 0}
 .run-message-row textarea{flex:1;min-width:0;font-size:13px}
 .run-message-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.run-speech-help{width:100%;max-width:400px;font-size:11px;color:var(--dim);line-height:1.5;margin:0 0 5px}
+.run-speech-help{flex:1 1 140px;font-size:10px;color:var(--dim);line-height:1.5;overflow-wrap:anywhere;text-wrap:balance}
 .run-step-duration{display:flex;align-items:center;gap:6px;font-size:12px;margin:6px 0}
 .run-step-duration input{width:90px;padding:6px}
 .runbtns{display:flex;gap:8px;margin-top:8px;width:100%;max-width:460px}
 .runbtns .btn{flex:1;white-space:nowrap;font-size:calc(14px * var(--text-scale));padding:13px 6px;letter-spacing:0}
 .run-save-end{width:100%;max-width:460px;margin-top:6px;padding:9px 10px!important;font-size:calc(11px * var(--text-scale))!important;white-space:nowrap}
-.timer-mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%;max-width:360px;margin:2px 0 4px;padding:4px;background:var(--bg2);border:1px solid var(--line);border-radius:12px}
-.timer-mode-switch button{border:1px solid transparent;border-radius:9px;background:none;color:var(--dim);font-family:inherit;font-size:calc(11px * var(--text-scale));font-weight:800;padding:7px 5px;white-space:nowrap;cursor:pointer}
-.timer-mode-switch button.on{color:var(--cyan);background:var(--card2);border-color:#4b45a0;box-shadow:0 0 10px rgba(53,224,255,.15)}
-.timer-mode-switch button.up.on{color:var(--gold);box-shadow:0 0 10px rgba(255,201,60,.18)}
-.checklist-minutes{display:none;align-items:center;gap:7px;margin:4px 0;font-size:calc(12px * var(--text-scale));color:var(--dim)}
-.checklist-minutes input{width:84px;padding:6px 8px}
+.run-mode-row{display:flex;align-items:center;flex-wrap:wrap;gap:5px;width:100%;max-width:460px;margin-top:5px}
+.timer-mode-switch{display:flex;flex:auto;gap:2px;padding:2px 1px;background:var(--bg2);border:1px solid var(--line);border-radius:9px}
+.timer-mode-switch button{flex:auto;min-height:26px;border:1px solid transparent;border-radius:6px;background:none;color:var(--dim);font-size:10px;line-height:1.4;font-weight:800;padding:4px 2px;white-space:nowrap;cursor:pointer}
+.timer-mode-switch button.on{background:var(--card);border-color:var(--line2);color:var(--cyan-text);box-shadow:0 1px 3px rgba(25,38,58,.07)}
+.checklist-minutes{display:none;align-items:center;gap:7px;margin:4px 0;font-size:calc(12px * var(--text-scale));color:var(--dim);white-space:nowrap}
+.checklist-minutes input[type=number]{width:72px;padding:4px 6px}
 .checklist-help{display:none;width:100%;max-width:460px;margin:4px 0;color:var(--dim);font-size:calc(11px * var(--text-scale));line-height:1.5}
 .routine-checklist{display:none;width:100%;max-width:460px;margin-top:10px}
 .routine-checklist-item{padding:10px;margin-bottom:7px;border:1px solid var(--line2);border-radius:12px;background:var(--card2)}
@@ -721,8 +721,8 @@ body.run-open{position:fixed;top:var(--run-page-top,0px);left:0;right:0;overflow
 #run.checklist-mode .stepname{font-size:12px}
 .voice-repeat-btn{width:100%;max-width:360px;margin:0 0 4px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);color:var(--dim);font-family:inherit;font-size:calc(11px * var(--text-scale));font-weight:800;white-space:nowrap;cursor:pointer}
 .voice-repeat-btn.on{color:var(--pink);background:rgba(255,77,141,.09);border-color:rgba(255,77,141,.55);box-shadow:0 0 10px rgba(255,77,141,.13)}
-.run-audio-controls{display:flex;gap:8px;width:100%;max-width:460px}
-.run-audio-controls .voice-repeat-btn{flex:1;min-width:0;padding-inline:6px}
+.run-audio-controls{display:flex;gap:5px;width:100%;max-width:460px;margin-top:5px}
+.run-audio-controls .voice-repeat-btn{flex:1;min-width:0;min-height:28px;margin:0;padding:4px;font-size:10px}
 .run-mute-bottom{max-width:460px;margin-top:8px}
 .run-mute-btn.on{color:var(--cyan-text);background:var(--bg2);border-color:currentColor;box-shadow:none}
 .voice-repeat-btn:disabled{opacity:.5;cursor:default}
@@ -783,11 +783,10 @@ body.run-open{position:fixed;top:var(--run-page-top,0px);left:0;right:0;overflow
 .dragging{opacity:.45;transform:scale(1.02);box-shadow:0 8px 24px rgba(84,70,150,.28);position:relative;z-index:5}
 .dragover{outline:2px dashed var(--cyan);outline-offset:2px}
 /* memo */
-.runmemo{max-width:460px;width:100%;background:rgba(237,234,249,.9);border:1px dashed var(--line2);border-radius:14px;padding:10px 14px;font-size:calc(13px * var(--text-scale));line-height:1.7;margin-top:8px;color:var(--dim);word-break:break-all}
+.runmemo{max-width:460px;width:100%;border:1px solid var(--line);border-radius:10px;padding:5px 10px 7px;font-size:11px;line-height:1.55;margin-top:6px;overflow-wrap:anywhere}
 .runmemo a{color:var(--cyan)}
 .run-memo-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:3px;color:var(--cyan);font-size:calc(9px * var(--text-scale));font-weight:800;line-height:1.4}
-.run-memo-head .memoedit-btn{font-size:calc(9px * var(--text-scale));padding:1px 3px}
-.run-memo-body{color:var(--dim)}
+.run-memo-head .memoedit-btn{font-size:10px;min-height:24px;padding:1px 3px}
 .run-note-composer{max-width:460px;width:100%;background:rgba(237,234,249,.92);border:1px solid var(--line2);border-radius:14px;padding:9px 10px;margin-top:8px}
 .run-note-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;font-size:calc(9px * var(--text-scale));font-weight:800;color:var(--cyan)}
 .run-note-context{color:var(--dim);font-size:calc(8px * var(--text-scale));min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1138,10 +1137,6 @@ input[type=checkbox]{accent-color:var(--cyan)}
 #run{background:var(--bg);padding-top:max(24px,env(safe-area-inset-top))}
 #run .rtitle{font-size:14px}
 #run .close{font-size:11px;border-radius:8px;padding:9px 12px;background:var(--card)}
-.timer-mode-switch{background:var(--bg2);border-color:var(--line);border-radius:10px;padding:3px;margin:5px 0;max-width:400px}
-.timer-mode-switch button{font-size:11px;padding:9px 5px;border-radius:7px}
-.timer-mode-switch button.on{background:var(--card);border-color:var(--line2);color:var(--cyan-text);box-shadow:0 1px 3px rgba(25,38,58,.07)}
-.timer-mode-switch button.up.on{color:var(--cyan-text);box-shadow:0 1px 3px rgba(25,38,58,.07)}
 .ring-bg{stroke:var(--line)}
 .ring-fg{stroke:var(--cyan);filter:none}
 .ringcenter .time{color:var(--text);text-shadow:none;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:650}
